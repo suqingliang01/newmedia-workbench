@@ -905,8 +905,11 @@ def auto_offline():
     """重新生成 dashboard-offline.html（单文件，数据内嵌）"""
     try:
         import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            'build_offline', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_offline.py'))
+        _bp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_offline.py')
+        if not os.path.isfile(_bp):
+            print('离线版：未随包提供 build_offline.py，跳过（不影响在线版）')
+            return
+        spec = importlib.util.spec_from_file_location('build_offline', _bp)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         mod.main()
