@@ -16,6 +16,22 @@
 - **数据看板**：账号粉丝趋势、平台对比、内容榜单、数据完整性校验
 - **历史记录**：所有产出落本地，可回看、下载、二次编辑
 
+## 界面预览
+
+![总览](docs/overview.png)
+
+![数据看板](docs/dashboard.png)
+
+（截图为演示数据，账号名与数值均已脱敏）
+
+## 深入阅读
+
+| 文档 | 内容 |
+|---|---|
+| [数据看板的数据怎么来的](docs/data-collection.md) | 每日快照结构、各平台读哪些字段、口径约定、自检清单 |
+| [小红书 / 抖音选题采集](docs/social-scraping.md) | 关键词采集流程、飞书表结构、登录判定与风控坑、封面落地 |
+| [内容发布是怎么实现的](docs/publishing.md) | 为什么不用接口、合成 paste 保样式、原创声明按账号走 |
+
 ## 快速开始
 
 ```bash
@@ -39,20 +55,38 @@ python server.py
 
 ```
 .
-├── server.py              # 本地服务：静态页 + 全部 API
-├── index.html             # 单页应用（无构建步骤）
-├── config.example.json    # 配置模板（复制成 config.json 后填写）
-├── data/                  # 运行时数据：封面缓存、设置、历史（.gitignore）
-└── out/                   # 产出：套图、文章、口播稿（.gitignore）
+├── server.py                  # 本地服务：静态页 + 全部 API
+├── index.html                 # 单页应用（无构建步骤）
+├── config.example.json        # 配置模板（复制成 config.json 后填写）
+├── start.bat / start.sh       # 一键装依赖并启动
+├── scripts/                   # 辅助脚本
+│   ├── hub.py                 #   内容中枢：选题池、素材、拆解
+│   ├── deep_fetch.py          #   深度抓取：取全文、去广告、转纯文本
+│   ├── browser_fetch.py       #   浏览器取页（带登录态）
+│   ├── build_search_index.py  #   站内搜索索引
+│   ├── make_cover.py          #   封面生成（多模板）
+│   └── make_ai_cover.py       #   AI 封面
+├── dashboard/scripts/         # 数据看板
+│   ├── build_data.py          #   每日快照 → index.json
+│   └── verify_data.py         #   出数前自检（占位/新鲜度/比率）
+├── docs/                      # 三份实现说明 + 界面截图
+├── data/                      # 运行时数据：封面缓存、设置、历史（.gitignore）
+└── out/                       # 产出：套图、文章、口播稿（.gitignore）
 ```
 
 ## 可选组件
 
-- **飞书采集**：需要 `lark-cli`（多维表读写），配置 `feishu.cliDir`
-- **公众号发布**：需要本地发布引擎（Playwright + 已登录的公众号后台），配置 `pub_port`
-- **套图渲染**：需要 `skills/xiaohongshu-carousel`
+| 组件 | 用途 | 不装的后果 |
+|---|---|---|
+| `lark-cli` | 飞书多维表读写（选题采集结果） | 选题页提示「没有缓存」，其余正常 |
+| 发布引擎 | Playwright 驱动已登录的公众号后台 | 只能手动复制粘贴发稿 |
+| 套图渲染 skill | 文案分页 + 多主题出图 | 3:4 套图页不可用，其余正常 |
+| `faster-whisper` | 视频口播提取 | 视频选题的「提取口播」不可用 |
+| `pdfplumber` | 招聘公告 PDF 表格解析 | 招聘栏的三张表要手工录 |
 
-这些不装也能用：选题页会提示「没有缓存」，其余功能正常。
+以上都是**可选**：核心的选题整理、文章排版、封面缓存、数据看板不依赖它们。
+
+数据类文件（`data/`、`out/`、`ql-dashboard/data/`）不进仓库——里面是自己账号的真实数据，按需自建。
 
 ## 设计取舍
 
