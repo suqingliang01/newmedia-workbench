@@ -1000,8 +1000,15 @@ def save_ai(d):
 
 def builtin_models():
     g = CFG['gzh']
-    with io.open(g['modelsFile'], encoding='utf-8') as f:
-        return json.load(f) or []
+    fp = (g.get('modelsFile') or '').strip()
+    if not fp or not os.path.isfile(fp):
+        # 开源版默认不带模型清单：没有就返回空列表，界面提示自行填接口
+        return []
+    try:
+        with io.open(fp, encoding='utf-8') as f:
+            return json.load(f) or []
+    except Exception:
+        return []
 
 
 def _mask_key(k):
@@ -2869,7 +2876,8 @@ def render_cards(cid, data, theme):
         os.makedirs(outd)
     script = c.get('skillScript')
     if not script or not os.path.isfile(script):
-        raise RuntimeError('carousel skill script not found: %s' % script)
+        raise RuntimeError('套图渲染脚本未安装（skills/xiaohongshu-carousel）。'
+                           '装上后可一键出图；不装也能用「复制文案」手动排。当前查找路径：%s' % script)
     py = c.get('python') or sys.executable
     cmd = [py, script, '--input', jp, '--out', outd, '--theme', theme,
            '--scale', str(c.get('scale', 2))]
