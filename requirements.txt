@@ -1,4 +1,15 @@
+# 核心（必装）
 playwright>=1.40
 pillow>=10.0
+
+# 招聘公告 PDF 表格解析（HIRE 栏用）
 pdfplumber>=0.10
+
+# 可选：视频口播提取（不装则「提取口播」按钮不可用）
 faster-whisper>=1.0
+av>=10.0
+numpy>=1.24
+
+# 可选：小红书登录态校验（xhshow 非 PyPI 公共包，需自行获取）
+requests>=2.31
+# xhshow
