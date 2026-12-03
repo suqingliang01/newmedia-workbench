@@ -21,8 +21,12 @@ _DASH_CANDIDATES = [
     os.path.join(BASE, 'dashboard', 'data', 'index.json'),
 ]
 DASH_PATH = next((p for p in _DASH_CANDIDATES if os.path.isfile(p)), _DASH_CANDIDATES[0])
-RDIR = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'review')
-CLOG = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'content_log.json')
+# 复盘/内容日志：优先仓库内置 dashboard/data，兼容旧的外部 ql-dashboard 目录
+_DASHROOT = (os.path.join(BASE, 'dashboard', 'data')
+             if os.path.isdir(os.path.join(BASE, 'dashboard', 'data'))
+             else os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data'))
+RDIR = os.path.join(_DASHROOT, 'review')
+CLOG = os.path.join(_DASHROOT, 'content_log.json')
 SEARCH_JSON = os.path.join(BASE, 'data', 'search.json')
 _SEARCH_CACHE = {'mtime': 0, 'data': None}
 RSCRIPTS = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'scripts')
@@ -61,6 +65,26 @@ def log(msg):
 
 
 def load_cfg():
+    # 首次运行：没有 config.json 就自动从模板生成，避免一上来就 FileNotFoundError
+    if not os.path.isfile(CFG_PATH):
+        ex = os.path.join(BASE, 'config.example.json')
+        if os.path.isfile(ex):
+            import shutil as _sh
+            try:
+                _sh.copyfile(ex, CFG_PATH)
+            except Exception as e:
+                raise SystemExit('\n[启动失败] 无法生成 config.json：%s\n' % e)
+            print('')
+            print('  [首次启动] 没找到 config.json，已自动复制 config.example.json 生成一份。')
+            print('  里面飞书 token、模型接口都是占位符——界面能正常打开，但要接真实数据')
+            print('  需要按 README 把它们换成你自己的。文件位置：')
+            print('  ' + CFG_PATH)
+            print('')
+        else:
+            raise SystemExit(
+                '\n[启动失败] 缺少 config.json，也没有 config.example.json。\n'
+                '请确认命令是在解压后的项目根目录执行的（能看到 server.py 的那一层）。\n'
+                '当前工作目录：' + BASE + '\n')
     with io.open(CFG_PATH, encoding='utf-8') as f:
         return json.load(f)
 
@@ -78,11 +102,10 @@ def _find_pub_dir():
     之前写死开发机路径，换电脑/换目录就找不到引擎，所以按候选顺序探测。
     """
     cands = [os.environ.get('NMC_PUB_DIR') or '',
-             os.path.join(os.path.dirname(BASE), 'yxer-multi'),
+             os.path.join(BASE, 'engine', 'yxer-multi'),   # 仓库内置（推荐）
              os.path.join(BASE, 'yxer-multi'),
-             os.path.join(APP_ROOT, 'yxer-multi'),
-             os.path.join(os.path.dirname(os.path.dirname(BASE)),
-                          '逆向编译软件', 'yxer-multi')]
+             os.path.join(os.path.dirname(BASE), 'yxer-multi'),
+             os.path.join(APP_ROOT, 'yxer-multi')]
     for _c in cands:
         if _c and os.path.isfile(os.path.join(_c, 'server.js')):
             return _c
@@ -5525,7 +5548,15 @@ def build_dashboard():
         d = json.load(f)
     days = d.get('days') or []
     if not days:
-        raise RuntimeError('dashboard days is empty')
+        # 还没有任何采集数据：返回结构一致的空对象，让页面显示空状态而不是报错
+        return {'updatedAt': d.get('updatedAt') or '',
+                'latest': '', 'first': '', 'days': 0,
+                'accounts': [], 'platforms': [],
+                'platformNames': CFG.get('platformNames') or {},
+                'raw': [], 'accMeta': {},
+                'empty': True,
+                'hint': ('还没有采集数据。把每日快照放进 dashboard/data/daily/ '
+                         '后执行 python dashboard/scripts/build_data.py')}
     acc = {}
     order = []
     for day in days:
@@ -5689,7 +5720,12 @@ def pub_call(method, sub, body=None, timeout=120):
             raw = r.read().decode('utf-8', 'replace')
             return (json.loads(raw) if raw.strip() else {}), None
     except Exception as e:
-        return None, '%s: %s' % (type(e).__name__, str(e)[:160])
+        msg = '%s: %s' % (type(e).__name__, str(e)[:160])
+        if '404' in str(e):
+            msg += '（端口 %d 上有服务，但没有这个接口——可能是别的程序或版本不一致）' % PUB_PORT
+        elif 'Refused' in str(e) or 'timed out' in str(e).lower():
+            msg += '（发布引擎没有运行）'
+        return None, msg
 
 
 class H(BaseHTTPRequestHandler):
@@ -5717,6 +5753,53 @@ class H(BaseHTTPRequestHandler):
         self.send_response(204)
         self._cors()
         self.end_headers()
+
+    # ---------- 看板数据：前端固定请求 /data/*.json ----------
+    def _derive_accounts(self, dash):
+        """从 index.json 反推账号与平台清单，省得用户还要手写 accounts.json。"""
+        pf_order = ['wechat_mp', 'channels', 'xiaohongshu', 'douyin', 'zhihu']
+        colors = {'wechat_mp': '#07C160', 'channels': '#FA9D3B',
+                  'xiaohongshu': '#FF2442', 'douyin': '#161823', 'zhihu': '#0084FF'}
+        names = CFG.get('platformNames') or {}
+        days = []
+        fp = os.path.join(dash, 'index.json')
+        if os.path.isfile(fp):
+            try:
+                with io.open(fp, encoding='utf-8') as f:
+                    days = (json.load(f).get('days') or [])
+            except Exception:
+                days = []
+        accs, pfs = {}, {}
+        for d in days:
+            for a in (d.get('accounts') or []):
+                aid = a.get('accountId') or a.get('accountName')
+                if not aid:
+                    continue
+                pf = a.get('platform') or ''
+                accs[aid] = {'id': aid, 'name': a.get('accountName') or aid, 'platform': pf}
+                if pf and pf not in pfs:
+                    pfs[pf] = {'key': pf, 'name': names.get(pf) or pf,
+                               'color': colors.get(pf, '#6b7280')}
+        order = sorted(pfs, key=lambda k: pf_order.index(k) if k in pf_order else 99)
+        return {'platforms': [pfs[k] for k in order],
+                'accounts': sorted(accs.values(), key=lambda x: x['id'])}
+
+    def _dash_data(self, path):
+        """把 dashboard/data/ 下的文件映射到前端请求的 /data/xxx.json。"""
+        dash = os.path.join(BASE, 'dashboard', 'data')
+        name = os.path.basename(path or '')
+        fp = os.path.join(dash, name)
+        if os.path.isfile(fp):
+            try:
+                with io.open(fp, encoding='utf-8') as f:
+                    return self._json(json.load(f))
+            except Exception as e:
+                log('[WARN] dash data %s: %s' % (name, str(e)[:80]))
+        if name == 'index.json':
+            return self._json({'updatedAt': '', 'days': []})
+        if name == 'accounts.json':
+            return self._json(self._derive_accounts(dash))
+        return self._json(None)
 
     def do_GET(self):
         path = self.path.split('?', 1)[0]
@@ -5959,9 +6042,35 @@ class H(BaseHTTPRequestHandler):
                     return self._json(d)
                 return self._json({'error': 'unknown platform'}, 400)
             except Exception as e:
-                print('[ERR]', platform, type(e).__name__, str(e)[:300])
-                log('[ERR] %s %s: %s' % (platform, type(e).__name__, str(e)[:300]))
-                return self._json({'error': type(e).__name__ + ': ' + str(e)[:300]}, 502)
+                msg = '%s: %s' % (type(e).__name__, str(e)[:300])
+                log('[ERR] %s %s' % (platform, msg))
+                # 未配置飞书 / lark-cli 缺失属于「没装东西」，不是服务坏了：
+                # 返回 200 + 空结构 + 中文提示，避免页面控制台一片 502 吓人
+                low = msg.lower()
+                soft = any(k in low for k in ('lark-cli', 'no output', 'notexist',
+                                              'config.json', 'token', '没有缓存',
+                                              '没有可用模型', '内置配置为空'))
+                if soft:
+                    print('[INFO] %s 暂无数据（未配置飞书或 lark-cli）' % platform)
+                    empty = {'total': 0, 'groups': [], 'items': [], 'cols': [],
+                             'cands': [], 'addedToday': 0, 'windowTotal': 0,
+                             'manual': False, 'empty': True}
+                    body = {'updatedAt': now_str(), 'empty': True,
+                            'hint': (('公众号选题由模型生成，当前没有可用的模型接口：'
+                                      '在「AI 设置」里填 baseUrl / apiKey / model 后即可。')
+                                     if '模型' in msg else
+                                     ('选题数据来自飞书多维表。当前没有读取到数据：'
+                                      '请在 config.json 里填 feishu.baseToken / tableId，'
+                                      '并确保 lark-cli 可用（详见 README「可选组件」）。')),
+                            'error': msg}
+                    body[platform or 'xhs'] = empty
+                    return self._json(body)
+                print('[ERR]', platform, msg)
+                return self._json({'error': msg}, 502)
+        # 看板前端固定请求这几个文件
+        if path in ('/data/index.json', '/data/accounts.json',
+                    '/data/goals.json', '/data/topics.json'):
+            return self._dash_data(path)
         data = serve_static(path)
         if data is None:
             return self._json({'error': 'not found'}, 404)
@@ -6345,19 +6454,71 @@ class H(BaseHTTPRequestHandler):
             return self._json({'error': type(e).__name__ + ': ' + str(e)[:300]}, 502)
 
 
+def env_report():
+    """启动自检：告诉用户哪些功能现在能用、哪些缺东西。省得一个个点过去才发现点不动。"""
+    def mark(ok, ok_txt, bad_txt):
+        return ('  ok   ' + ok_txt) if ok else ('  --   ' + bad_txt)
+
+    lines = []
+    # 飞书多维表
+    ft = str((CFG.get('feishu') or {}).get('baseToken') or '')
+    feishu_ok = bool(ft) and not ft.startswith('YOUR_') and os.path.isdir(CLI_DIR or '')
+    lines.append(mark(feishu_ok,
+                      '飞书多维表已配置（选题灵感 / 一键借鉴可用）',
+                      '飞书多维表未配置 → 选题灵感、一键借鉴取不到数据（其余功能正常）'))
+    # 套图渲染
+    card_ok = any(os.path.isfile(os.path.join(d, 'skills', 'xiaohongshu-carousel',
+                                              'scripts', 'generate.py'))
+                  for d in (BASE, APP_ROOT))
+    lines.append(mark(card_ok,
+                      '套图渲染组件已就位（3:4 套图可一键出图）',
+                      '套图渲染组件缺失 → 3:4 套图不可用，可改用「复制文案」手动排版'))
+    # 发布引擎
+    pub_ok = False
+    try:
+        import socket as _sk
+        _s = _sk.create_connection(('127.0.0.1', PUB_PORT), timeout=0.6)
+        _s.close()
+        pub_ok = True
+    except Exception:
+        pub_ok = False
+    _pub_rel = PUB_DIR.replace(BASE, '.').replace('\\', '/') if PUB_DIR else '(未找到)'
+    lines.append(mark(pub_ok,
+                      '发布引擎在线（%s，端口 %d）' % (_pub_rel, PUB_PORT),
+                      '发布引擎未启动（%s，端口 %d）→ 首次发布会自动拉起；'
+                      '失败则在该目录执行 node server.js' % (_pub_rel, PUB_PORT)))
+
+    print('')
+    print('-' * 62)
+    print('  环境自检')
+    for x in lines:
+        print(x)
+    print('-' * 62)
+    print('  打开浏览器访问：http://127.0.0.1:%d/' % PORT)
+    print('  按 Ctrl+C 停止')
+    print('')
+    try:
+        import sys as _sys
+        _sys.stdout.flush()
+    except Exception:
+        pass
+    log('[startup] feishu=%s cards=%s pub=%s' % (feishu_ok, card_ok, pub_ok))
+
+
 def main():
     log('starting: port=%d cli_dir=%s node_dir=%s' % (PORT, CLI_DIR, NODE_DIR))
     try:
         srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     except OSError as e:
-        # port already in use -> another instance is serving, just exit quietly
-        print('Port %d already in use (%s). Another instance is running; exit.' % (PORT, e))
+        print('')
+        print('  [启动失败] 端口 %d 已被占用：%s' % (PORT, e))
+        print('  可能已经有一个实例在跑了 —— 直接浏览器打开 http://127.0.0.1:%d/ 看看。' % PORT)
+        print('  要换端口：编辑 config.json 里的 "port"，改成 8766 之类的再启动。')
+        print('')
         log('port in use, exit: %s' % e)
         return
     log('listening on 127.0.0.1:%d' % PORT)
-    print('NMC local service running: http://127.0.0.1:%d/' % PORT)
-    print('API: /api/topics?platform=xhs | gzh   /api/health')
-    print('lark-cli dir: %s | node dir: %s' % (CLI_DIR, NODE_DIR))
+    env_report()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
