@@ -24,6 +24,35 @@
 
 ---
 
+## 它和平台、大模型、智能体是什么关系
+
+**这是个给智能体用的工作台，不是替代智能体的工具。**
+
+它自己不会去各平台后台抓数据，也不会自己定时跑。它把「抓回来之后怎么用」做完了——排版、出图、发布、汇总、展示。
+
+三层，下层不依赖上层：
+
+```
+第三层  智能体（可选）WorkBuddy / Claude Code / Cursor / 自写脚本
+        开浏览器读后台数字 → 写 daily/*.json → 调接口出稿 → 按时间跑
+              ↓
+第二层  大模型（可选）任意 OpenAI 兼容接口
+        把素材整理成稿、拆解爆款、生成选题
+              ↓
+第一层  本地服务（必需，就是本仓库）
+        界面、排版、出图、发布、汇总展示
+```
+
+关键判断（详见 [docs/architecture.md](docs/architecture.md)）：
+
+| 只装第一层 | 加大模型 | 再加智能体 |
+|---|---|---|
+| 排版、封面、套图、发布、看板展示、历史、搜索 | 多出：整理成稿、口播稿、爆款拆解、公众号选题 | 多出：**每日自动采集**、自动出稿、定时任务 |
+
+**「每日数据采集」本地服务里没有，这是有意的。** 各平台数据要么在登录后的后台里、要么需要签名（小红书 `x-s`、抖音 `a_bogus`），写死的爬虫两周就烂。所以设计成：人保持登录，智能体开浏览器读页面写成 JSON。`scripts/` 里的抓取脚本是给智能体调的**工具**，不是能自己跑的采集器。
+
+另外分清两个「平台」：**内容平台**（公众号/小红书/抖音/视频号/知乎）是被管理的对象；**智能体平台**（WorkBuddy 等）是驱动工具的一方。
+
 ## 界面预览
 
 下面是用演示数据跑的截图，账号名与数值均已脱敏：
@@ -61,6 +90,8 @@ python server.py
   --   发布引擎未启动（端口 3210）→ 自动发布不可用，可手动复制粘贴
   打开浏览器访问：http://127.0.0.1:8765/
 ```
+
+**数据要不要自动采，取决于接不接智能体**：不接的话，看板用示例数据看效果、或手工填 `dashboard/data/daily/`；接上 WorkBuddy 这类智能体，才有每日自动采集。原因见 [docs/architecture.md](docs/architecture.md)。
 
 遇到报错先跑 `python check_env.py`，再对照 [docs/troubleshooting.md](docs/troubleshooting.md)。
 
@@ -278,7 +309,11 @@ dashboard/data/daily/2026-12-02.json     ← 你每天提供，一天一个文�
 dashboard/data/index.json                ← 脚本汇总，页面读这个
 ```
 
-想先看效果：`python dashboard/scripts/make_sample_data.py` 生成 7 天示例数据，跑完 `build_data.py` 立刻有图。字段格式、可直接复制的样例、三种数据获取方式（手工整理 / 平台导出 / 自写脚本）都在 [docs/data-collection.md](docs/data-collection.md)。
+数据从哪来有三条路：**智能体开浏览器读后台（推荐）**、平台导出后转换、手工整理。
+
+想先看效果：`python dashboard/scripts/make_sample_data.py` 生成 7 天示例数据，跑完 `build_data.py` 立刻有图。
+
+字段格式、可直接复制的样例、三条路的具体做法，都在 [docs/data-collection.md](docs/data-collection.md)。
 
 **口径写死在代码里**：
 
@@ -402,6 +437,17 @@ dashboard/data/index.json                ← 脚本汇总，页面读这个
 ```
 
 ---
+
+## 文档索引
+
+| 文档 | 讲什么 |
+|---|---|
+| [architecture.md](docs/architecture.md) | 平台 / 大模型 / 智能体三层关系，哪些功能需要哪一层 |
+| [engines.md](docs/engines.md) | 三个引擎怎么装、怎么开、怎么扫码登录 |
+| [data-collection.md](docs/data-collection.md) | 看板数据放哪个目录、什么字段、可直接复制的样例 |
+| [social-scraping.md](docs/social-scraping.md) | 小红书/抖音选题采集的流程与踩过的坑 |
+| [publishing.md](docs/publishing.md) | 发布为什么不用接口、怎么保住排版、登录态能维持多久 |
+| [troubleshooting.md](docs/troubleshooting.md) | 13 个报错场景 + 可粘给 AI 的诊断模板 |
 
 ## 组件说明：哪些已内置，哪些要自己装
 
