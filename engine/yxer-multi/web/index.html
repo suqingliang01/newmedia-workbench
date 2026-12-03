@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多平台发布引擎</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f4f5f7; color: #1f2329;
+    font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .3px; }
+  h1 span { color: #2b6cf6; }
+  .sub { color: #8a9099; font-size: 12.5px; margin-top: 4px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #c9ced6; margin-right: 6px; vertical-align: 1px; }
+  .dot.on { background: #26bd6c; box-shadow: 0 0 0 3px rgba(38,189,108,.15); }
+  .card { background: #fff; border-radius: 12px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.06); margin-bottom: 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .card h2 em { font-style: normal; font-weight: 400; color: #9aa0a8; font-size: 12.5px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    border: 1px solid #e3e6ea; background: #fff; color: #1f2329; padding: 8px 14px;
+    border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit; transition: .15s;
+  }
+  button:hover { border-color: #c8cdd4; background: #fafbfc; }
+  button.primary { background: #2b6cf6; border-color: #2b6cf6; color: #fff; }
+  button.primary:hover { background: #1e5ce0; }
+  button.ghost { border-color: transparent; background: #f4f5f7; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 10px; }
+  .acc { border: 1px solid #eceef1; border-radius: 10px; padding: 12px; display: flex; gap: 10px; align-items: center; position: relative; }
+  .acc.sel { border-color: #2b6cf6; background: #f5f8ff; }
+  .acc input[type=checkbox] { position: absolute; top: 10px; right: 10px; }
+  .av { width: 38px; height: 38px; border-radius: 50%; background: #eef1f5; flex: 0 0 38px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 15px; color: #98a0aa; }
+  .av img { width: 100%; height: 100%; object-fit: cover; }
+  .acc .nm { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+  .acc .meta { color: #8a9099; font-size: 11.5px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 20px; background: #f0f2f5; color: #646b73; margin-right: 5px; }
+  .tag.dy { background: #111; color: #fff; }
+  .tag.xhs { background: #ff2442; color: #fff; }
+  .tag.sph { background: #07c160; color: #fff; }
+  .tag.mp { background: #1aad19; color: #fff; }
+  .tag.warn { background: #fff1e8; color: #d4691e; }
+  .empty { color: #9aa0a8; font-size: 13px; padding: 20px 0; text-align: center; }
+  label.f { display: block; font-size: 12.5px; color: #646b73; margin: 12px 0 6px; font-weight: 500; }
+  input[type=text], input[type=number], textarea, select {
+    width: 100%; border: 1px solid #e3e6ea; border-radius: 8px; padding: 9px 11px; font: inherit;
+    background: #fff; color: #1f2329; outline: none; transition: .15s;
+  }
+  input:focus, textarea:focus, select:focus { border-color: #2b6cf6; box-shadow: 0 0 0 3px rgba(43,108,246,.1); }
+  textarea { resize: vertical; min-height: 92px; line-height: 1.65; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 16px; }
+  .hint { font-size: 11.5px; color: #9aa0a8; margin-top: 5px; }
+  .seg { display: inline-flex; background: #f4f5f7; border-radius: 8px; padding: 3px; gap: 2px; }
+  .seg button { border: none; background: transparent; padding: 6px 14px; border-radius: 6px; font-size: 12.5px; }
+  .seg button.on { background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.1); font-weight: 600; }
+  .task { border-top: 1px solid #f0f2f5; padding: 12px 0; }
+  .task:first-child { border-top: none; }
+  .task .top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .badge { font-size: 11.5px; padding: 2px 9px; border-radius: 20px; }
+  .b-run { background: #eaf1ff; color: #2b6cf6; }
+  .b-done { background: #e9f9f0; color: #1c9b58; }
+  .b-fail { background: #fdecec; color: #d64545; }
+  .b-wait { background: #f2f3f5; color: #7a828c; }
+  .lines { margin-top: 8px; font-size: 12px; color: #6b7280; }
+  .lines div { padding: 2px 0; }
+  .ok { color: #1c9b58; } .ng { color: #d64545; } .run { color: #2b6cf6; }
+  .logbox { background: #0f1419; color: #c9d1d9; border-radius: 10px; padding: 12px 14px; height: 220px; overflow: auto;
+            font: 12px/1.7 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  .modal { position: fixed; inset: 0; background: rgba(16,24,40,.42); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal.on { display: flex; }
+  .modal .box { background: #fff; border-radius: 14px; padding: 22px 24px; width: 460px; max-width: 92vw; }
+  .modal h3 { margin: 0 0 8px; font-size: 15px; }
+  .modal .body { font-size: 12.5px; color: #646b73; max-height: 240px; overflow: auto; background: #f8f9fb; border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
+  .spin { width: 14px; height: 14px; border: 2px solid #dbe3f5; border-top-color: #2b6cf6; border-radius: 50%;
+          display: inline-block; animation: sp .8s linear infinite; vertical-align: -2px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0;
+           background: #1f2329; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 13px; transition: .25s; z-index: 30; }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>多平台发布<span>引擎</span></h1>
+      <div class="sub">真浏览器 · 真账号 · 拟人节奏 —— 不做接口裸发</div>
+    </div>
+    <div class="sub"><span class="dot" id="runDot"></span><span id="runTxt">空闲</span></div>
+  </header>
+
+  <div class="card">
+    <h2>账号 <em>每个账号独立浏览器环境，登录态互不干扰</em></h2>
+    <div class="row" style="margin-bottom:14px">
+      <button data-login="douyin">扫码添加抖音</button>
+      <button data-login="xiaohongshu">扫码添加小红书</button>
+      <button data-login="channels">扫码添加视频号</button>
+      <button data-login="wechat_mp">扫码添加公众号</button>
+    </div>
+    <div class="accounts" id="accounts"></div>
+  </div>
+
+  <div class="card">
+    <h2>发布内容</h2>
+    <div class="row" style="margin-bottom:4px">
+      <div class="seg" id="typeSeg">
+        <button data-type="video" class="on">视频</button>
+        <button data-type="image">图文</button>
+        <button data-type="article">文章</button>
+      </div>
+    </div>
+    <div class="grid2">
+      <div>
+        <label class="f">标题</label>
+        <input type="text" id="fTitle" placeholder="抖音标题上限 30 字，小红书 20 字">
+      </div>
+      <div>
+        <label class="f">话题（空格分隔）</label>
+        <input type="text" id="fTags" placeholder="科研 论文写作 读博日常">
+      </div>
+    </div>
+    <label class="f">正文</label>
+    <textarea id="fDesc" placeholder="正文内容，换行会原样保留"></textarea>
+    <div id="articleBox" style="display:none">
+      <div class="grid2">
+        <div>
+          <label class="f">作者</label>
+          <input type="text" id="fAuthor" placeholder="留空用公众号默认作者">
+        </div>
+        <div>
+          <label class="f">摘要</label>
+          <input type="text" id="fDigest" placeholder="留空自动截取正文前 120 字">
+        </div>
+      </div>
+      <div class="grid2">
+        <div>
+          <label class="f">原文链接</label>
+          <input type="text" id="fSource" placeholder="可选，填了会显示「阅读原文」">
+        </div>
+        <div>
+          <label class="f">提交方式</label>
+          <select id="fMpMode">
+            <option value="draft">存草稿（推荐，自己在编辑器里排版检查）</option>
+            <option value="publish">直接群发</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint">正文可以直接粘 HTML（保留排版），也可以贴纯文本（按空行分段）。正文里的公网图片会自动转存到微信图床</div>
+    </div>
+    <div id="mediaBox">
+      <label class="f">视频文件（本地绝对路径，或 http 链接）</label>
+      <input type="text" id="fVideo" placeholder="D:\剪好的视频\成片.mp4">
+    </div>
+    <div id="imgBox" style="display:none">
+      <label class="f">图片（每行一个，本地路径或 http 链接，最多 18 张）</label>
+      <textarea id="fImages" placeholder="D:\图\1.jpg&#10;D:\图\2.jpg"></textarea>
+    </div>
+    <div class="hint">文件由浏览器页面上传，和手动操作走的是同一条通道</div>
+
+    <div class="grid3">
+      <div>
+        <label class="f">账号间间隔</label>
+        <div class="row" style="gap:6px;align-items:center;flex-wrap:nowrap">
+          <input type="number" id="fGapMin" value="3" min="1" style="width:70px"> <span class="hint" style="margin:0">~</span>
+          <input type="number" id="fGapMax" value="10" min="1" style="width:70px"> <span class="hint" style="margin:0">分钟</span>
+        </div>
+      </div>
+      <div>
+        <label class="f">发布方式</label>
+        <select id="fWhen">
+          <option value="now">立即发布</option>
+          <option value="schedule">平台定时发布</option>
+        </select>
+      </div>
+      <div>
+        <label class="f">运行模式</label>
+        <select id="fMode">
+          <option value="show">显示浏览器（推荐，最像真人）</option>
+          <option value="headless">后台运行</option>
+        </select>
+      </div>
+    </div>
+    <div id="schedBox" style="display:none">
+      <label class="f">定时时间</label>
+      <input type="text" id="fSchedAt" placeholder="2026-11-29 09:30">
+    </div>
+
+    <div class="row" style="margin-top:18px">
+      <button class="primary" id="btnPublish">发布到选中的 <b id="selCount">0</b> 个账号</button>
+      <button id="btnPre">预检（填好不发）</button>
+      <button id="btnDry">演练（不开浏览器）</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>任务 <em id="qInfo"></em></h2>
+    <div id="tasks"></div>
+  </div>
+
+  <div class="card">
+    <h2>实时日志</h2>
+    <div class="logbox" id="logs"></div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <h3 id="mTitle">正在打开登录窗口</h3>
+    <div class="sub" id="mSub">请在弹出的浏览器窗口里用手机扫码，登录后自动保存</div>
+    <div class="body" id="mBody"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button id="mClose">关闭</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const S = { accounts: [], selected: new Set(), type: 'video', state: null };
+const $ = (s) => document.querySelector(s);
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
+const PTAG = { douyin: ['dy', '抖音'], xiaohongshu: ['xhs', '小红书'], channels: ['sph', '视频号'], wechat_mp: ['mp', '公众号'] };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2200);
+}
+
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ ok: false, error: 'bad json' }));
+  if (!j.ok) throw new Error(j.error || '请求失败');
+  return j;
+}
+
+/* ---------- 账号 ---------- */
+function renderAccounts() {
+  const box = $('#accounts'); box.innerHTML = '';
+  if (!S.accounts.length) {
+    box.appendChild(el('div', 'empty', '还没有账号。点上面的按钮，用手机扫码登录一次即可'));
+  }
+  for (const a of S.accounts) {
+    const [cls, name] = PTAG[a.platform] || ['', a.platform];
+    const d = el('div', 'acc' + (S.selected.has(a.id) ? ' sel' : ''));
+    const expired = a.status === 'expired';
+    d.innerHTML = `
+      <input type="checkbox" ${S.selected.has(a.id) ? 'checked' : ''}>
+      <div class="av">${a.avatar ? `<img src="${esc(a.avatar)}" referrerpolicy="no-referrer">` : esc((a.nickname || '?').slice(0, 1))}</div>
+      <div style="min-width:0">
+        <div class="nm" title="${esc(a.nickname || a.id)}">${esc(a.nickname || a.uid || a.id)}</div>
+        <div class="meta"><span class="tag ${cls}">${name}</span>${expired ? '<span class="tag warn">登录失效</span>' : ''}已发 ${a.publishCount || 0}</div>
+      </div>`;
+    d.querySelector('input').onchange = (e) => {
+      e.target.checked ? S.selected.add(a.id) : S.selected.delete(a.id);
+      d.classList.toggle('sel', e.target.checked);
+      $('#selCount').textContent = S.selected.size;
+    };
+    d.ondblclick = async () => {
+      toast('正在检查登录态…');
+      const r = await api(`/api/accounts/${encodeURIComponent(a.id)}/check`, { method: 'POST' }).catch((e) => ({ alive: false, error: e.message }));
+      toast(r.alive ? `在线：${r.nickname || ''}` : '不可用：' + (r.error || '需要重新登录'));
+      refresh();
+    };
+    const del = el('button', 'ghost', '✕');
+    del.style.cssText = 'position:absolute;bottom:8px;right:8px;padding:2px 8px;font-size:11px;color:#9aa0a8';
+    del.title = '删除账号';
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm('删除账号 ' + (a.nickname || a.id) + ' ？会同时删除它的登录环境')) return;
+      await api(`/api/accounts/${encodeURIComponent(a.id)}`, { method: 'DELETE' });
+      S.selected.delete(a.id); refresh();
+    };
+    d.appendChild(del);
+    box.appendChild(d);
+  }
+  $('#selCount').textContent = S.selected.size;
+}
+
+/* ---------- 任务 ---------- */
+function renderTasks(tasks) {
+  const box = $('#tasks'); box.innerHTML = '';
+  if (!tasks.length) { box.appendChild(el('div', 'empty', '暂无任务')); return; }
+  for (const t of tasks) {
+    const wrap = el('div', 'task');
+    const badgeCls = t.status === 'running' ? 'b-run' : t.status === 'done' ? 'b-done' : t.status === 'failed' ? 'b-fail' : 'b-wait';
+    const badgeTxt = { running: '进行中', done: '完成', failed: '失败', queued: '排队中', cancelled: '已取消' }[t.status] || t.status;
+    wrap.innerHTML = `
+      <div class="top">
+        <div style="font-weight:600">${esc((t.content?.title || t.content?.desc || '无标题').slice(0, 28))}
+          <span class="sub" style="margin-left:8px">${new Date(t.createdAt).toLocaleTimeString('zh-CN')}</span></div>
+        <span class="badge ${badgeCls}">${badgeTxt}${t.summary ? ` · ${t.summary.ok}/${t.summary.ok + t.summary.fail}` : ''}</span>
+      </div>
+      <div class="lines">${(t.results || []).map((r) => {
+        const [, pn] = PTAG[r.platform] || ['', r.platform];
+        const cls = r.status === 'success' ? 'ok' : r.status === 'preview' ? 'run' : r.status === 'failed' ? 'ng' : r.status === 'running' ? 'run' : '';
+        const st = { success: '已发布', preview: '预检通过（未发布）', failed: '失败', running: '发布中', pending: '等待', skipped: '跳过' }[r.status] || r.status;
+        return `<div class="${cls}">· ${pn} / ${esc(r.nickname || r.accountId)} — ${st}${r.error ? '：' + esc(r.error).slice(0, 120) : ''}</div>`;
+      }).join('')}</div>`;
+    box.appendChild(wrap);
+  }
+}
+
+/* ---------- 轮询 ---------- */
+async function refresh() {
+  try {
+    const s = await api('/api/state');
+    S.accounts = s.accounts;
+    for (const id of [...S.selected]) if (!s.accounts.find((a) => a.id === id)) S.selected.delete(id);
+    renderAccounts();
+    renderTasks(s.tasks || []);
+    const q = s.queue || {};
+    $('#runDot').classList.toggle('on', !!q.running);
+    $('#runTxt').textContent = q.running ? '正在发布' : '空闲';
+    $('#qInfo').textContent = q.running ? `第 ${q.queueLength} 个排队中` : '';
+    if (q.logs) {
+      const box = $('#logs');
+      const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+      box.textContent = q.logs.map((l) => `${new Date(l.at).toLocaleTimeString('zh-CN')}  ${l.msg}`).join('\n');
+      if (atBottom) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) { /* 服务未起来时静默 */ }
+}
+
+/* ---------- 交互 ---------- */
+document.querySelectorAll('[data-login]').forEach((b) => {
+  b.onclick = async () => {
+    const platform = b.dataset.login;
+    const modal = $('#modal'); modal.classList.add('on');
+    $('#mTitle').textContent = '正在打开登录窗口…';
+    $('#mBody').innerHTML = '<span class="spin"></span> 启动浏览器';
+    try {
+      const { jobId } = await api('/api/login', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ platform }),
+      });
+      const t = setInterval(async () => {
+        const r = await api('/api/login/' + jobId).catch(() => null);
+        if (!r) return;
+        const j = r.job;
+        $('#mBody').innerHTML = j.logs.map((x) => esc(x)).join('<br>');
+        if (j.status !== 'running') {
+          clearInterval(t);
+          $('#mTitle').textContent = j.status === 'success' ? '账号已添加' : '登录未完成';
+          $('#mSub').textContent = j.status === 'success' ? '登录环境已保存，之后发布不用再扫码' : (j.error || '');
+          refresh();
+        }
+      }, 1200);
+    } catch (e) {
+      $('#mTitle').textContent = '启动失败';
+      $('#mSub').textContent = e.message;
+    }
+  };
+});
+$('#mClose').onclick = () => $('#modal').classList.remove('on');
+
+$('#typeSeg').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$('#typeSeg').children].forEach((x) => x.classList.toggle('on', x === b));
+  S.type = b.dataset.type;
+  $('#mediaBox').style.display = S.type === 'video' ? '' : 'none';
+  $('#imgBox').style.display = S.type === 'image' ? '' : 'none';
+  $('#articleBox').style.display = S.type === 'article' ? '' : 'none';
+};
+
+$('#fWhen').onchange = (e) => { $('#schedBox').style.display = e.target.value === 'schedule' ? '' : 'none'; };
+
+async function doPublish(kind) {
+  const dryRun = kind === 'dry';
+  const stopBeforePublish = kind === 'precheck';
+  if (!S.selected.size) return toast('先勾选要发布的账号');
+  const content = {
+    type: S.type,
+    title: $('#fTitle').value.trim(),
+    desc: $('#fDesc').value,
+    tags: $('#fTags').value.split(/\s+/).filter(Boolean),
+    video: S.type === 'video' ? $('#fVideo').value.trim() : undefined,
+    images: S.type === 'image' ? $('#fImages').value.split('\n').map((s) => s.trim()).filter(Boolean) : undefined,
+  };
+  if (S.type === 'article') {
+    content.author = $('#fAuthor').value.trim();
+    content.digest = $('#fDigest').value.trim();
+    content.sourceUrl = $('#fSource').value.trim();
+    content.publishNow = $('#fMpMode').value === 'publish';
+    content.html = content.desc;
+  }
+  if (!dryRun) {
+    if (S.type === 'video' && !content.video) return toast('填视频文件路径');
+    if (S.type === 'image' && !content.images.length) return toast('填图片路径');
+    if (S.type === 'article' && !content.title) return toast('公众号文章必须有标题');
+    if (S.type === 'article' && !content.desc.trim()) return toast('正文不能为空');
+    // 公众号账号只能发文章，视频号只能发视频
+    const bad = [...S.selected].map(id => S.accounts.find(a => a.id === id)).filter(Boolean)
+      .filter(a => (a.platform === 'wechat_mp') !== (S.type === 'article'));
+    if (bad.length) return toast('公众号只能发文章，抖音/小红书/视频号不能发文章，请分开提交');
+  }
+  const when = $('#fWhen').value;
+  if (when === 'schedule' && $('#fSchedAt').value.trim()) content.scheduledAt = $('#fSchedAt').value.trim();
+  try {
+    await api('/api/publish', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        accountIds: [...S.selected],
+        content,
+        options: {
+          minGapSec: Math.max(30, Number($('#fGapMin').value || 3) * 60),
+          maxGapSec: Math.max(60, Number($('#fGapMax').value || 10) * 60),
+          headless: $('#fMode').value === 'headless',
+          dryRun,
+          stopBeforePublish,
+        },
+      }),
+    });
+    toast(kind === 'dry' ? '演练任务已排队' : kind === 'precheck' ? '预检任务已排队，填好后会停住并截图' : '发布任务已排队，浏览器会自动打开');
+    refresh();
+  } catch (e) { toast(e.message); }
+}
+
+$('#btnPublish').onclick = () => doPublish('real');
+$('#btnPre').onclick = () => doPublish('precheck');
+$('#btnDry').onclick = () => doPublish('dry');
+
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>
