@@ -12,10 +12,11 @@ import os
 import re
 import time
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(BASE)
-DATA = os.path.join(ROOT, 'data')
-OUT = os.path.join(ROOT, 'dashboard-offline.html')
+BASE = os.path.dirname(os.path.abspath(__file__))   # dashboard/scripts
+DASH = os.path.dirname(BASE)                        # dashboard
+ROOT = os.path.dirname(DASH)                        # 仓库根（index.html 在这里）
+DATA = os.path.join(DASH, 'data')
+OUT = os.path.join(DASH, 'dashboard-offline.html')
 
 # 需要内嵌的数据文件（键名与前端 fetch 的相对路径一致）
 DATA_FILES = ['data/accounts.json', 'data/index.json', 'data/goals.json', 'data/topics.json']
