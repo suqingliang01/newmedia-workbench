@@ -889,7 +889,11 @@ def auto_pptime():
     两者都幂等、只填空缺，必须跑在 auto_offline() 之前。"""
     import subprocess
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _here = os.path.dirname(os.path.abspath(__file__))
     for script in ('fix_ch_links.py', 'fix_mp_ptime.py'):
+        if not os.path.isfile(os.path.join(_here, script)):
+            print('跳过 %s（未随包提供，不影响本次汇总）' % script)
+            continue
         try:
             subprocess.run([sys.executable, os.path.join(root, 'scripts', script)],
                            cwd=root, timeout=420)
