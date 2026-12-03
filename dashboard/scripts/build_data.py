@@ -599,6 +599,32 @@ def merge_comp(days):
     return n
 
 
+def load_daily_files():
+    """把 data/daily/*.json 直接作为事实来源。
+
+    这是给「自己采集 / 手工整理」的用户准备的路：不用凑齐那批私有原始文件，
+    只要按格式往 dashboard/data/daily/ 里放 JSON，就能组装出看板。
+    """
+    out = []
+    if not os.path.isdir(DAILY):
+        return out
+    for fn in sorted(os.listdir(DAILY)):
+        if not fn.endswith('.json'):
+            continue
+        fp = os.path.join(DAILY, fn)
+        try:
+            with open(fp, encoding='utf-8') as f:
+                d = json.load(f)
+        except Exception as e:
+            print('跳过无法解析的 %s：%s' % (fn, str(e)[:60]))
+            continue
+        if not isinstance(d, dict) or not d.get('date') or d.get('accounts') is None:
+            print('跳过结构不对的 %s（需要 date 与 accounts 两个字段）' % fn)
+            continue
+        out.append(d)
+    return out
+
+
 def main():
     os.makedirs(DAILY, exist_ok=True)
     builders = [build_mp_ahp(), build_mp_jxy(), build_douyin(), build_zhihu(),
@@ -607,6 +633,14 @@ def main():
 
     # 累积历史：读已有 index.json 打底，本次抓取覆盖同日（否则每次只剩最近 7 天）
     days = {}
+
+    # 0) 先把 data/daily/*.json 当作事实来源铺底（支持用户自带数据）
+    _pre = load_daily_files()
+    for _d in _pre:
+        days[_d['date']] = _d
+    if _pre:
+        print('已读入 %d 个 daily 快照作为底稿' % len(_pre))
+
     old_path = os.path.join(DATA, 'index.json')
     if os.path.exists(old_path):
         try:
