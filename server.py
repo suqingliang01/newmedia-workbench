@@ -13,7 +13,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BASE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.path.join(BASE, 'config.json')
 LOG_PATH = os.path.join(BASE, 'service.log')
-DASH_PATH = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'index.json')
+# 看板数据：兼容两种放置方式
+#   1) 与工作台同级：../ql-dashboard/data/index.json
+#   2) 内置在本目录：./dashboard/data/index.json（clone 仓库后跑 build_data.py 就落这里）
+_DASH_CANDIDATES = [
+    os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'index.json'),
+    os.path.join(BASE, 'dashboard', 'data', 'index.json'),
+]
+DASH_PATH = next((p for p in _DASH_CANDIDATES if os.path.isfile(p)), _DASH_CANDIDATES[0])
 RDIR = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'review')
 CLOG = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'content_log.json')
 SEARCH_JSON = os.path.join(BASE, 'data', 'search.json')
@@ -5503,9 +5510,10 @@ def build_script(req):
 
 
 def build_dashboard():
-    if not os.path.isfile(DASH_PATH):
-        raise RuntimeError('dashboard index.json not found: %s' % DASH_PATH)
-    with io.open(DASH_PATH, encoding='utf-8') as f:
+    _dp = next((p for p in _DASH_CANDIDATES if os.path.isfile(p)), DASH_PATH)
+    if not os.path.isfile(_dp):
+        raise RuntimeError('dashboard index.json not found, tried: %s' % ', '.join(_DASH_CANDIDATES))
+    with io.open(_dp, encoding='utf-8') as f:
         d = json.load(f)
     days = d.get('days') or []
     if not days:
