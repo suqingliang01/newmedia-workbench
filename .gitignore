@@ -10,3 +10,13 @@ __pycache__/
 venv/
 .DS_Store
 Thumbs.db
+
+# 发布引擎的运行数据与登录态（绝对不要提交）
+engine/yxer-multi/data/
+engine/yxer-multi/profiles/
+engine/yxer-multi/node_modules/
+skills/**/__pycache__/
+
+# build_data.py 的产物（每次运行会重新生成）
+dashboard/dashboard-offline.html
+dashboard/scripts/_ptime_patch.json
