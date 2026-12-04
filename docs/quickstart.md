@@ -4,6 +4,22 @@
 
 ---
 
+## 先看这张表：你想用哪个功能，要配什么
+
+跑起来只是第一步。这张表告诉你每项功能还差什么，以及该看哪篇文档。
+
+| 我想用 | 还差什么 | 看哪篇 |
+|---|---|---|
+| 排版、2.35:1 封面、3:4 套图 | **什么都不用配**，开箱就能用 | 本页第 8 步 |
+| 首页 / 数据看板有真实数据 | 把数据灌进来（三条路线选一条） | **[collect-daily.md](collect-daily.md)** |
+| 选题灵感（小绿书/视频/抖音） | 飞书表 + lark-cli 授权 | **[setup-feishu.md](setup-feishu.md)** |
+| 文章整理成稿、口播稿、爆款拆解 | 填一个模型接口 | 本页第 10 步 |
+| 自动发公众号 / 小红书 / 抖音 | Node.js + 首次扫码登录 | [engines.md](engines.md) |
+
+**建议顺序**：先跑通本页（能看到界面）→ 再按 `collect-daily.md` 把真实数据灌进来（这一步做完首页就活了）→ 然后按 `setup-feishu.md` 接选题 → 最后配模型和发布。
+
+---
+
 ## 开始之前：只需要一样东西
 
 **一台 Windows 电脑 + 装了 Python**。
@@ -181,31 +197,34 @@ http://127.0.0.1:8765/
 
 ---
 
-## 第 9 步：把示例数据换成你自己的
+## 第 9 步：把示例数据换成你自己的（这一步最关键）
 
-示例数据只是给你看效果。真实数据这样进来：
+示例数据只是给你看效果。换成真实数据的完整做法在 **[collect-daily.md](collect-daily.md)**，这里给最短路径：
 
-```
-dashboard/data/daily/2026-12-03.json     ← 你放，一天一个文件
-        ↓  python dashboard/scripts/build_data.py
-dashboard/data/index.json                ← 脚本生成
-        ↓
-刷新页面就能看到
-```
-
-清掉示例：
+**先清掉示例**：
 
 ```
 python dashboard/scripts/make_sample_data.py --clean
 ```
 
-**JSON 里写什么**：字段、含义、可直接复制的完整样例，全在 [data-collection.md](data-collection.md)。最简单的做法是复制里面的样例，改数字，存成 `2026-12-03.json`。
+**再选一条路把真实数据灌进来**：
 
-数据从哪来有三条路：
+- **手工整理**（1–3 个账号，5 分钟/天）：抄下各后台的粉丝数和作品数据，写成 `dashboard/data/daily/2026-12-03.json`
+- **平台导出 + 转换**（推荐）：各平台后台导出 CSV → 改表头 → 一条命令转换
 
-1. **让智能体帮你采**（推荐）：WorkBuddy 这类能开浏览器的，让它打开各平台后台读数字、写成 JSON
-2. 平台后台导出 Excel/CSV，写几行转换
-3. 手工抄（账号少的时候最快，一个账号一天 1 分钟）
+  ```
+  python scripts/import_csv.py --csv 导出.csv --date 2026-12-03 --account-id mp_main --platform wechat_mp --account-name 我的公众号 --fans 86420
+  ```
+
+- **智能体自动**：让 WorkBuddy 这类工具每天开浏览器读数字、写 JSON
+
+**最后汇总**：
+
+```
+python dashboard/scripts/build_data.py
+```
+
+刷新页面，就能看到你自己的数据。三种路线的细节、字段含义、定时任务怎么设，都在 [collect-daily.md](collect-daily.md)。
 
 ---
 
@@ -224,6 +243,8 @@ python dashboard/scripts/make_sample_data.py --clean
 点「自检」，显示可用就成功了。
 
 **去哪弄密钥**：去你用的大模型服务商后台申请。支持任何 OpenAI 兼容的接口（DeepSeek、通义、Kimi、智谱、本地 Ollama 都行）。
+
+> 想用「选题灵感」还需要接飞书表，那是另一套配置，见 [setup-feishu.md](setup-feishu.md)。
 
 ---
 
