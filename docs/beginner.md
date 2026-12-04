@@ -64,15 +64,23 @@ python --version
 
 ### 第 1 步：下载
 
-浏览器打开：
+浏览器打开（两个地址选一个，内容一样，国内建议用 Gitee）：
+
+**Gitee（国内打开快）**
+
+```
+https://gitee.com/suqingliang/newmedia-workbench
+```
+
+**GitHub**
 
 ```
 https://github.com/suqingliang01/newmedia-workbench
 ```
 
-点绿色的 **`Code`** 按钮 → 点 **`Download ZIP`**。
+在页面上点绿色的 **`Code`**（Gitee 上是 **`克隆/下载`**）按钮 → 点 **`Download ZIP`**。
 
-**✅ 你应该看到**：浏览器开始下载一个叫 `newmedia-workbench-main.zip` 的文件。
+**✅ 你应该看到**：浏览器开始下载一个叫 `newmedia-workbench-main.zip`（Gitee 上可能是 `newmedia-workbench-master.zip`）的文件。
 
 ---
 
