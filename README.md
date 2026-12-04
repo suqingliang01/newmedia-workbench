@@ -10,7 +10,9 @@
 
 ---
 
-> **第一次用？跟着 [docs/quickstart.md](docs/quickstart.md) 走** —— 从下载到看见数据，12 步，每步都写了「你会看到什么」。
+> **完全不懂技术？看 [docs/beginner.md](docs/beginner.md)** —— 零基础手册：假设你从没用过命令行，每步配截图，每步写「你应该看到什么」，还带术语表（命令行、JSON、token 都用人话解释）。
+>
+> 会一点技术的看 [docs/quickstart.md](docs/quickstart.md)，12 步精简版。
 
 ## 三分钟跑起来
 
@@ -429,11 +431,17 @@ dashboard/data/index.json                ← 脚本汇总，页面读这个
 │   └── references/design-guide.md
 ├── promo_scan.py              # 活动页扫描
 ├── docs/                      # 文档
-│   ├── data-collection.md     #   看板数据：放哪里、什么格式
+│   ├── beginner.md            #   零基础手册（术语表 + 截图 + 每步预期）
+│   ├── quickstart.md          #   12 步精简版 + 功能配置清单
+│   ├── setup-feishu.md        #   选题灵感接飞书表的完整步骤
+│   ├── collect-daily.md       #   数据采集三条路线 + 定时任务
+│   ├── data-collection.md     #   看板数据的字段格式与样例
+│   ├── architecture.md        #   平台 / 大模型 / 智能体三层关系
 │   ├── engines.md             #   三个引擎怎么装怎么开
 │   ├── social-scraping.md     #   小红书/抖音选题采集
 │   ├── publishing.md          #   内容发布实现
-│   └── troubleshooting.md     #   报错对照表与解决方案
+│   ├── troubleshooting.md     #   报错对照表与解决方案
+│   └── images/                #   界面截图（零基础手册里引用）
 ├── data/                      # 运行时数据（.gitignore）
 └── out/                       # 产出：套图、文章、口播稿（.gitignore）
 ```
@@ -444,7 +452,8 @@ dashboard/data/index.json                ← 脚本汇总，页面读这个
 
 | 文档 | 讲什么 |
 |---|---|
-| [quickstart.md](docs/quickstart.md) | **从下载到看见数据，12 步 + 功能配置清单** |
+| [beginner.md](docs/beginner.md) | **零基础手册**：术语表 + 配图 + 每步的预期结果 |
+| [quickstart.md](docs/quickstart.md) | 12 步精简版 + 功能配置清单 |
 | [setup-feishu.md](docs/setup-feishu.md) | **选题灵感怎么接飞书表**：建应用、装 lark-cli、拿 token、表结构、报错对照 |
 | [collect-daily.md](docs/collect-daily.md) | **数据怎么进来**：三条采集路线、定时任务设置、示例数据怎么换 |
 | [architecture.md](docs/architecture.md) | 平台 / 大模型 / 智能体三层关系，哪些功能需要哪一层 |
