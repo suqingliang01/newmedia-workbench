@@ -1,12 +1,30 @@
 # 新媒体内容工作台
+
 > 把「选题 → 写稿排版 → 出图 → 发布 → 数据复盘」这条链路，收进一个跑在自己电脑上的网页。
 
 公众号、小红书、抖音、视频号、知乎五个平台的内容生产，以前分散在十几个窗口里：采集表里挑选题、编辑器里排版、设计工具里出图、后台里发、数据后台里看数。这套东西把它们串成一条线，**数据不经过任何第三方服务器**。
-![总览](docs/overview.png)
 
 - 后端：一个 `server.py`（静态页 + 全部 API）
 - 前端：一个 `index.html`（单页应用，无构建步骤）
 - 启动：`python server.py`，浏览器打开 `http://127.0.0.1:8765/`
+
+---
+
+> **第一次用？跟着 [docs/quickstart.md](docs/quickstart.md) 走** —— 从下载到看见数据，12 步，每步都写了「你会看到什么」。
+
+## 三分钟跑起来
+
+```bash
+# 在项目目录（能看到 server.py 的那一层）执行
+python -m pip install -r requirements.txt        # 装依赖，只第一次
+python dashboard/scripts/make_sample_data.py     # 造一份示例数据，先看效果
+python dashboard/scripts/build_data.py           # 汇总
+python server.py                                 # 启动
+```
+
+浏览器打开 `http://127.0.0.1:8765/`。
+
+**看到空白先别急**：要么是没跑上面第 2、3 条（首页会给三步引导），要么是端口不对。跑 `python check_env.py` 会直接告诉你缺什么。
 
 ---
 
@@ -53,27 +71,19 @@
 
 另外分清两个「平台」：**内容平台**（公众号/小红书/抖音/视频号/知乎）是被管理的对象；**智能体平台**（WorkBuddy 等）是驱动工具的一方。
 
+## 界面预览
+
+下面是用演示数据跑的截图，账号名与数值均已脱敏：
+
+![总览](docs/overview.png)
+
+![数据看板](docs/dashboard.png)
+
 ---
 
-## 快速开始
+## 启动后你会看到什么
 
-```bash
-# 1. 装依赖（Python 3.10+）
-python -m pip install -r requirements.txt
-python -m playwright install chromium     # 只有「自动发布/抓网页」需要，可跳过
-
-# 2. 想先看看数据看板长什么样（可选）
-python dashboard/scripts/make_sample_data.py
-python dashboard/scripts/build_data.py
-
-# 3. 启动（没有 config.json 会自动从模板生成）
-python server.py
-
-# 4. 打开
-# http://127.0.0.1:8765/
-```
-
-启动时终端会打印一份环境自检，直接告诉你哪些功能现在能用：
+启动时终端会打印一份环境自检，直接告诉你哪些功能现在能用（缺什么不影响启动）：
 
 ```
   环境自检
@@ -275,9 +285,6 @@ editor.dispatchEvent(ev);
 
 ### 九、数据看板 `开箱可用（需自己放数据）`
 
-
-![数据看板](docs/dashboard.png)
-
 **解决什么**：想知道哪个账号在涨、哪类内容有效、数据有没有漏采。
 
 **怎么用**：六个数签 —— 总览 / 账号 / 内容明细 / 平台对比 / 内容榜单 / 数据完整性。时间范围可切昨天、近 7 天、近 30 天、本月。
@@ -437,6 +444,7 @@ dashboard/data/index.json                ← 脚本汇总，页面读这个
 
 | 文档 | 讲什么 |
 |---|---|
+| [quickstart.md](docs/quickstart.md) | **从下载到看见数据，12 步图文引导** |
 | [architecture.md](docs/architecture.md) | 平台 / 大模型 / 智能体三层关系，哪些功能需要哪一层 |
 | [engines.md](docs/engines.md) | 三个引擎怎么装、怎么开、怎么扫码登录 |
 | [data-collection.md](docs/data-collection.md) | 看板数据放哪个目录、什么字段、可直接复制的样例 |
