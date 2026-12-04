@@ -2179,20 +2179,66 @@ def _pd_stats():
     return out
 
 
+def _dash_data_dirs():
+    """看板数据目录候选：仓库内置优先，兼容开发机的外部 ql-dashboard。"""
+    cands = [os.path.join(BASE, 'dashboard', 'data'),
+             os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data')]
+    return [d for d in cands if os.path.isdir(d)]
+
+
 def _daily_series(n=30):
-    """直接读 ql-dashboard/data/daily 下最近的每日文件（采集落盘即生效，不必等索引重建）。"""
-    d = os.path.join(os.path.dirname(BASE), 'ql-dashboard', 'data', 'daily')
-    if not os.path.isdir(d):
-        return []
-    files = sorted([f for f in os.listdir(d) if re.match(r'^\d{4}-\d{2}-\d{2}\.json$', f)])[-n:]
-    out = []
-    for f in files:
-        try:
-            with io.open(os.path.join(d, f), encoding='utf-8') as fh:
-                out.append(json.load(fh))
-        except Exception:
+    """读最近的每日快照。
+
+    顺序：dashboard/data/daily/*.json → 外部 ql-dashboard/data/daily/*.json
+         → 都没有就用 dashboard/data/index.json 里的 days（build_data 已汇总过）
+    这样「首页」和「数据看板」读的是同一份数据，不会一个有一个没有。
+    """
+    files = []
+    for d in _dash_data_dirs():
+        dd = os.path.join(d, 'daily')
+        if not os.path.isdir(dd):
             continue
-    return out
+        got = sorted([f for f in os.listdir(dd)
+                      if re.match(r'^\d{4}-\d{2}-\d{2}\.json$', f)])[-n:]
+        if got:
+            files = [(dd, f) for f in got]
+            break
+    if files:
+        out = []
+        for dd, f in files:
+            try:
+                with io.open(os.path.join(dd, f), encoding='utf-8') as fh:
+                    out.append(json.load(fh))
+            except Exception:
+                continue
+        if out:
+            return out
+    # 回退：直接从汇总好的 index.json 取 days
+    for d in _dash_data_dirs():
+        fp = os.path.join(d, 'index.json')
+        if os.path.isfile(fp):
+            try:
+                with io.open(fp, encoding='utf-8') as fh:
+                    return (json.load(fh).get('days') or [])[-n:]
+            except Exception:
+                continue
+    return []
+
+
+def _daily_mtime(date_str):
+    """某个日期快照文件的修改时间（用于「数据截至」显示）。找不到就返回当前时间。"""
+    if not date_str:
+        return ''
+    for d in _dash_data_dirs():
+        fp = os.path.join(d, 'daily', date_str + '.json')
+        if os.path.isfile(fp):
+            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
+    # 退一步：index.json 的时间
+    for d in _dash_data_dirs():
+        fp = os.path.join(d, 'index.json')
+        if os.path.isfile(fp):
+            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
+    return ''
 
 
 def home_summary():
@@ -2334,12 +2380,7 @@ def home_summary():
             out['dash'] = {'latest': last.get('date') or '', 'accountCount': len(accs),
                            'platformCount': len({a.get('platform') for a in accs}),
                            'fans': fans, 'net': net,
-                           'updatedAt': time.strftime('%Y-%m-%d %H:%M:%S',
-                                                      time.localtime(os.path.getmtime(
-                                                          os.path.join(os.path.dirname(BASE), 'ql-dashboard',
-                                                                       'data', 'daily',
-                                                                       last.get('date', '') + '.json'))))
-                           if last.get('date') else ''}
+                           'updatedAt': _daily_mtime(last.get('date') or '')}
             _spark = {}
             for _day in days[-7:]:
                 for _a in (_day.get('accounts') or []):

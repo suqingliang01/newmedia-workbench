@@ -883,6 +883,30 @@ body.nav-home .layout{max-width:none}
   .topic-card>.reason{grid-area:rs;max-width:none!important;font-size:13px;line-height:1.85}
   .topic-card>.meta{grid-area:side;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;align-content:flex-start}
 }
+
+/* 首页新手引导：空数据时出现 */
+.hp-guide{background:linear-gradient(180deg,#f2f8ff,#eef4fd);border:1px solid #d6e4f7;
+  border-left:4px solid #2f6fb5;border-radius:10px;padding:16px 18px;margin-bottom:14px;position:relative}
+.hp-guide h3{margin:0 0 4px;font-size:14.5px;font-weight:700;color:#1d3f66}
+.hp-guide .hp-g-sub{font-size:12px;color:#5b7089;margin-bottom:12px}
+.hp-g-step{display:flex;gap:10px;margin-bottom:11px;align-items:flex-start}
+.hp-g-num{flex:0 0 20px;height:20px;border-radius:50%;background:#2f6fb5;color:#fff;
+  font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.hp-g-body{flex:1;min-width:0}
+.hp-g-t{font-size:13px;font-weight:600;color:#22384f;margin-bottom:4px}
+.hp-g-d{font-size:12px;color:#5b7089;line-height:1.75}
+.hp-g-code{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dde7f3;
+  border-radius:7px;padding:7px 10px;margin-top:6px;font-family:Consolas,Monaco,monospace;
+  font-size:12px;color:#1d3f66;overflow:auto}
+.hp-g-code span{flex:1;white-space:pre;min-width:0}
+.hp-g-cp{border:1px solid #c9dbf0;background:#f4f9ff;color:#2f6fb5;border-radius:5px;
+  padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit;flex:0 0 auto}
+.hp-g-cp:hover{background:#e6f1fc}
+.hp-g-more{font-size:11.5px;color:#7d8fa6;line-height:1.9;margin-top:10px;
+  border-top:1px dashed #d6e4f7;padding-top:9px}
+.hp-g-close{position:absolute;right:12px;top:12px;border:0;background:transparent;
+  color:#8ba0b8;font-size:11.5px;cursor:pointer;padding:3px 6px;border-radius:4px}
+.hp-g-close:hover{background:#e3eefa;color:#2f6fb5}
 </style>
 <style id="dashCss">
 #dashApp{--blue:#2f6fb5; --blue-2:#5a8fc9; --blue-3:#7ba7d4; --red:#b3202a; --red-2:#8c1a22; --ink:#1b1d21; --ink-2:#515863; --ink-3:#8a9099; --line:#e8eaee; --bg:#f6f7f9; --card:#ffffff; --radius:6px;}
@@ -1787,6 +1811,8 @@ tbody tr:hover td{background:#F5F9FF !important}
             <button id="hpRefresh" class="v-btn">刷新</button>
           </div>
         </div>
+
+        <div id="hpGuide" style="display:none"></div>
 
         <div class="v-row1">
           <div class="v-card v-pkg">
@@ -8131,8 +8157,75 @@ document.addEventListener('DOMContentLoaded', boot);
     }).join('');
   }
 
+  function renderGuide(d){
+    var box = g('hpGuide');
+    if(!box) return;
+    var off = false;
+    try{ off = localStorage.getItem('nmc_guide_off') === '1'; }catch(e){}
+    var hasPlat = ((d && d.platforms) || []).length > 0;
+    var hasFans = ((d && d.accounts) || []).length > 0;
+    var pp = (d && d.posts) || {};
+    // posts 即使没数据也会返回 {date,latest,d7,daily}，所以要判断数值而不是键的个数
+    var postN = (pp.d7 || pp.latest || 0);
+    if(!postN && pp.daily && pp.daily.length){
+      postN = pp.daily.reduce(function(a, x){ return a + (Number(x.v) || 0); }, 0);
+    }
+    // 有一项有数据就不打扰
+    if(off || hasPlat || hasFans || postN > 0){ box.style.display = 'none'; box.innerHTML = ''; return; }
+
+    var cmd1 = 'python dashboard/scripts/make_sample_data.py\npython dashboard/scripts/build_data.py';
+    box.innerHTML =
+      '<div class="hp-guide">'
+      + '<button class="hp-g-close" data-guide-off="1">不再提示</button>'
+      + '<h3>还没数据？三步就能看到效果</h3>'
+      + '<div class="hp-g-sub">下面两条命令在项目目录里执行（能看到 server.py 的那一层）</div>'
+      + '<div class="hp-g-step"><div class="hp-g-num">1</div><div class="hp-g-body">'
+      +   '<div class="hp-g-t">生成示例数据并汇总</div>'
+      +   '<div class="hp-g-d">复制执行，会造出 7 天的演示账号和趋势数据</div>'
+      +   '<div class="hp-g-code"><span>' + esc(cmd1) + '</span>'
+      +   '<button class="hp-g-cp" data-copy-cmd="' + esc(cmd1) + '">复制</button></div>'
+      + '</div></div>'
+      + '<div class="hp-g-step"><div class="hp-g-num">2</div><div class="hp-g-body">'
+      +   '<div class="hp-g-t">回到这页，点右上角「刷新」</div>'
+      +   '<div class="hp-g-d">会出现 5 个平台、8 个演示账号、7 天粉丝趋势和内容榜单</div>'
+      + '</div></div>'
+      + '<div class="hp-g-step"><div class="hp-g-num">3</div><div class="hp-g-body">'
+      +   '<div class="hp-g-t">换成你自己的数据</div>'
+      +   '<div class="hp-g-d">把每日数据写成 JSON，放进 <b>dashboard/data/daily/</b>，一天一个文件（如 2026-12-03.json），再跑一次 build_data.py。'
+      +   '字段说明和可直接复制的样例见 docs/data-collection.md</div>'
+      + '</div></div>'
+      + '<div class="hp-g-more">三类功能要额外配置，不是坏了：'
+      + '<b>AI 排版 / 口播 / 拆解</b> → 左侧「AI 设置」填接口；'
+      + '<b>选题灵感</b> → 配飞书表；'
+      + '<b>自动发公众号</b> → 首次扫码登录。详见 docs/engines.md</div>'
+      + '</div>';
+    box.style.display = 'block';
+
+    var cp = box.querySelector('[data-copy-cmd]');
+    if(cp){
+      cp.addEventListener('click', function(){
+        var t = cp.getAttribute('data-copy-cmd');
+        try{
+          var ta = document.createElement('textarea');
+          ta.value = t; ta.style.position='fixed'; ta.style.opacity='0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+          document.body.removeChild(ta);
+          cp.textContent = '已复制'; setTimeout(function(){ cp.textContent = '复制'; }, 1500);
+        }catch(e){ cp.textContent = '请手动选中'; }
+      });
+    }
+    var off2 = box.querySelector('[data-guide-off]');
+    if(off2){
+      off2.addEventListener('click', function(){
+        try{ localStorage.setItem('nmc_guide_off', '1'); }catch(e){}
+        box.style.display = 'none'; box.innerHTML = '';
+      });
+    }
+  }
+
   function renderHome(d){
     if(g('hpDate')) g('hpDate').textContent = weekday();
+    renderGuide(d);
     stamp(d);
     fansBlock(d);
     var p = d.pkg || {};
