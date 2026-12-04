@@ -129,7 +129,7 @@ python server.py                                 # 启动
 
 **解决什么**：选题从哪来。以前靠刷，刷完还得截图存下来。
 
-**怎么用**：左侧「选题灵感」，四个标签对应四类来源。每张卡片给封面、标题、博主、赞藏评、发布时间、一句「为什么选它」。
+**怎么用**：左侧「选题灵感」，四个标签对应四类来源。接飞书表的具体步骤（建应用、装 CLI、拿 token、表结构、报错）见 [setup-feishu.md](docs/setup-feishu.md)。每张卡片给封面、标题、博主、赞藏评、发布时间、一句「为什么选它」。
 
 四个标签的数据来源并不相同，这点容易误解：
 
@@ -311,11 +311,11 @@ dashboard/data/daily/2026-12-02.json     ← 你每天提供，一天一个文�
 dashboard/data/index.json                ← 脚本汇总，页面读这个
 ```
 
-数据从哪来有三条路：**智能体开浏览器读后台（推荐）**、平台导出后转换、手工整理。
+数据从哪来有三条路：**智能体开浏览器读后台**、平台导出后转换（有现成脚本 `scripts/import_csv.py`）、手工整理。
 
 想先看效果：`python dashboard/scripts/make_sample_data.py` 生成 7 天示例数据，跑完 `build_data.py` 立刻有图。
 
-字段格式、可直接复制的样例、三条路的具体做法，都在 [docs/data-collection.md](docs/data-collection.md)。
+两篇文档分工：**[collect-daily.md](docs/collect-daily.md)** 讲怎么把数据弄进来（采集、定时任务、替换示例）；**[data-collection.md](docs/data-collection.md)** 讲字段格式（每个字段什么意思、能直接复制的完整样例）。
 
 **口径写死在代码里**：
 
@@ -444,7 +444,9 @@ dashboard/data/index.json                ← 脚本汇总，页面读这个
 
 | 文档 | 讲什么 |
 |---|---|
-| [quickstart.md](docs/quickstart.md) | **从下载到看见数据，12 步图文引导** |
+| [quickstart.md](docs/quickstart.md) | **从下载到看见数据，12 步 + 功能配置清单** |
+| [setup-feishu.md](docs/setup-feishu.md) | **选题灵感怎么接飞书表**：建应用、装 lark-cli、拿 token、表结构、报错对照 |
+| [collect-daily.md](docs/collect-daily.md) | **数据怎么进来**：三条采集路线、定时任务设置、示例数据怎么换 |
 | [architecture.md](docs/architecture.md) | 平台 / 大模型 / 智能体三层关系，哪些功能需要哪一层 |
 | [engines.md](docs/engines.md) | 三个引擎怎么装、怎么开、怎么扫码登录 |
 | [data-collection.md](docs/data-collection.md) | 看板数据放哪个目录、什么字段、可直接复制的样例 |
