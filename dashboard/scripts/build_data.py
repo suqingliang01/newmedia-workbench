@@ -974,6 +974,13 @@ def auto_topics(idx):
         if not todo:
             print('主题标签：无新增（%d 条已覆盖）' % len(keys))
             return
+
+        # 打标脚本是可选项：开源包里没带就安静跳过，别让人以为装坏了
+        _bt = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_topics.py')
+        if not os.path.isfile(_bt):
+            print('主题标签：未启用（没有 build_topics.py），本次跳过，不影响数据')
+            return
+
         print('主题标签：发现 %d 条新内容，开始打标…' % len(todo))
 
         # 网关是否可达（不可达就别卡住组装）
@@ -986,8 +993,7 @@ def auto_topics(idx):
             return
 
         import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            'build_topics', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_topics.py'))
+        spec = importlib.util.spec_from_file_location('build_topics', _bt)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         mod.main()
