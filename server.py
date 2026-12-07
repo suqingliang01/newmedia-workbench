@@ -1237,6 +1237,102 @@ def _rw_mask_images(text):
     return ''.join(out), imgs
 
 
+def _rw_is_article_url(s):
+    s = (s or '').strip()
+    if len(s) > 400 or ' ' in s or '\n' in s:
+        return False
+    return bool(re.match(r'https?://(?:mp\.weixin\.qq\.com|weixin\.qq\.com)/', s))
+
+
+class _RWHtmlText(HTMLParser):
+    """Wechat body html -> plain text, with every image url kept as its own line."""
+    BLOCK = ('p', 'div', 'section', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+             'blockquote', 'tr', 'figure', 'figcaption', 'table', 'ul', 'ol')
+
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.out = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        t = (tag or '').lower()
+        if t in ('script', 'style', 'noscript'):
+            self.skip += 1
+            return
+        if t == 'img':
+            a = dict(attrs)
+            u = (a.get('data-src') or a.get('src') or '').strip()
+            if u.lower().startswith('http'):
+                self.out.append('\n' + u + '\n')
+            return
+        if t == 'br':
+            self.out.append('\n')
+            return
+        if t in self.BLOCK:
+            self.out.append('\n')
+
+    def handle_endtag(self, tag):
+        t = (tag or '').lower()
+        if t in ('script', 'style', 'noscript'):
+            if self.skip:
+                self.skip -= 1
+            return
+        if t in self.BLOCK:
+            self.out.append('\n')
+
+    def handle_data(self, data):
+        if self.skip or not data:
+            return
+        self.out.append(data)
+
+    def text(self):
+        s = ''.join(self.out).replace('\u00a0', ' ')
+        lines = [re.sub(r'[ \t\u3000]+', ' ', ln).strip() for ln in s.split('\n')]
+        return '\n'.join([ln for ln in lines if ln])
+
+
+def _rw_strip_html(seg):
+    p = _RWHtmlText()
+    try:
+        p.feed(seg)
+        p.close()
+    except Exception:
+        pass
+    return p.text()
+
+
+def _rw_fetch_article(url):
+    """Fetch a wechat article: returns (title, body_text_with_image_urls)."""
+    req = urllib.request.Request(url.strip(), headers={
+        'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                       '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'),
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+    })
+    raw = urllib.request.urlopen(req, timeout=30).read()
+    h = raw.decode('utf-8', 'replace')
+    title = ''
+    m = re.search(r'<meta\s+property="og:title"\s+content="([^"]*)"', h)
+    if not m:
+        m = re.search(r'<h1[^>]*id="activity-name"[^>]*>(.*?)</h1>', h, re.S)
+    if m:
+        title = re.sub(r'<[^>]+>', '', m.group(1))
+        title = htmlmod.unescape(title).replace('\u00a0', ' ').strip()
+    i = h.find('id="js_content"')
+    if i < 0:
+        raise RuntimeError(_rw_msg('noBody', 'article body not found'))
+    gt = h.find('>', i)
+    seg = h[(gt + 1) if gt > 0 else i:i + 900000]
+    for cut in ('rich_media_tool', 'js_pc_qr_code', 'rich_media_area_extra'):
+        j = seg.find(cut)
+        if j > 0:
+            seg = seg[:j]
+            break
+    body = _rw_strip_html(seg)
+    if len(body) < 40:
+        raise RuntimeError(_rw_msg('noBody', 'article body not found'))
+    return title, body
+
+
 def _rw_clean_text(t):
     s = t or ''
     s = s.replace('\r\n', '\n').replace('\r', '\n').replace('\u00a0', ' ')
@@ -1349,10 +1445,12 @@ def _rw_html_h2(text, color):
 
 
 def _rw_html_img(url):
-    return ('<p style="font-family:Consolas,monospace;font-size:13px;line-height:1.6;'
-            'letter-spacing:0;color:#4a4f57;background-color:#F5F6F7;border-radius:6px;'
-            'padding:10px 12px;margin:0 0 14px;word-break:break-all;text-align:left;">%s</p>'
-            % _rw_esc(url))
+    # Real <img>: the wechat editor re-uploads mmbiz images on paste, so the picture shows up.
+    # A bare url would arrive as plain text and no image would ever appear.
+    u = _rw_esc(url)
+    return ('<section style="margin:0 0 18px;text-align:center;">'
+            '<img src="' + u + '" data-src="' + u + '" style="max-width:100%;height:auto;'
+            'display:block;margin:0 auto;border-radius:4px;" /></section>')
 
 
 def _rw_html_note(label, text, pal, kind='note'):
@@ -1492,6 +1590,10 @@ def _rw_worker(job_id, req):
     t0 = time.time()
     try:
         raw = str(req.get('text') or '')
+        link_title = ''
+        if _rw_is_article_url(raw):
+            upd(stage=_rw_msg('stageFetch', 'fetching article'), progress=4)
+            link_title, raw = _rw_fetch_article(raw)
         text = _rw_clean_text(raw)
         if len(text) < 80:
             raise RuntimeError(_rw_msg('tooShort', 'text too short'))
@@ -1499,9 +1601,11 @@ def _rw_worker(job_id, req):
             text = text[:20000]
         upd(stage=_rw_msg('stageRead', 'reading'), progress=6)
         paras = _rw_paras(text)
-        orig_title = ''
+        orig_title = link_title.strip()
         # a pasted wechat article starts with its own title line: never let it leak into the body
-        if len(paras) > 2 and len(paras[0]) <= 40 and not re.search(r'[\u3002\uff01\uff1f!\uff1b;\uff1a:]$', paras[0]):
+        if (not orig_title and len(paras) > 2 and len(paras[0]) <= 40
+                and not _rw_is_image_url(paras[0])
+                and not re.search(r'[\u3002\uff01\uff1f!\uff1b;\uff1a:]$', paras[0])):
             orig_title = paras[0]
             text = '\n'.join(paras[1:])
         seq = _rw_seq(_rw_text_units(text))
@@ -1595,8 +1699,12 @@ def cover_local_path(url):
         return fp
     try:
         _h = (urllib.parse.urlparse(url).hostname or '').lower()
-        _ref = ('https://www.xiaohongshu.com/' if ('xhscdn' in _h or 'xiaohongshu' in _h)
-                else 'https://www.douyin.com/')
+        if 'qpic.cn' in _h or _h.endswith('weixin.qq.com'):
+            _ref = 'https://mp.weixin.qq.com/'   # mmbiz only accepts its own referer
+        elif 'xhscdn' in _h or 'xiaohongshu' in _h:
+            _ref = 'https://www.xiaohongshu.com/'
+        else:
+            _ref = 'https://www.douyin.com/'
         req = urllib.request.Request(url, headers={
             'User-Agent': SEARCH_UA, 'Referer': _ref,
             'Accept': 'image/avif,image/webp,image/*,*/*;q=0.8'})
@@ -6765,8 +6873,12 @@ class H(BaseHTTPRequestHandler):
                     pass
             try:
                 _h = (urllib.parse.urlparse(u).hostname or '').lower()
-                _ref = ('https://www.xiaohongshu.com/' if ('xhscdn' in _h or 'xiaohongshu' in _h)
-                        else 'https://www.douyin.com/')
+                if 'qpic.cn' in _h or _h.endswith('weixin.qq.com'):
+                    _ref = 'https://mp.weixin.qq.com/'   # mmbiz only accepts its own referer
+                elif 'xhscdn' in _h or 'xiaohongshu' in _h:
+                    _ref = 'https://www.xiaohongshu.com/'
+                else:
+                    _ref = 'https://www.douyin.com/'
                 req = urllib.request.Request(u, headers={
                     'User-Agent': SEARCH_UA,
                     'Referer': _ref,

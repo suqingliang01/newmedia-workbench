@@ -2061,8 +2061,8 @@ tbody tr:hover td{background:#F5F9FF !important}
 <!-- 文章改写：粘贴公众号原文 → 去重改写 → 排版成可直接粘贴的 HTML -->
       <div id="rwPanel" style="display:none">
         <div class="form-row">
-          <label>原文（在公众号文章页 Ctrl+A → Ctrl+C，直接粘到这里，图片链接会一起带过来）</label>
-          <textarea id="rwSrc" style="min-height:220px" placeholder="粘贴整篇文章：标题、正文、图片链接一起粘。改写只换说法，不改意思、不扩写，图片链接会原样留在对应位置。"></textarea>
+          <label>原文（两种都行：直接粘公众号文章链接；或者在文章页 Ctrl+A → Ctrl+C 整篇粘进来）</label>
+          <textarea id="rwSrc" style="min-height:220px" placeholder="① 直接粘链接：https://mp.weixin.qq.com/s/xxxxxx —— 程序自己去抓正文和配图，最稳；② 或者把整篇文章复制粘贴进来（从文章页 Ctrl+A/Ctrl+C，图片会一起识别）。改写只换说法，不改意思、不扩写，配图留在原位置。"></textarea>
         </div>
         <div class="form-row">
           <label>配色（整篇只用一套）</label>
@@ -4176,9 +4176,63 @@ function rwPoll(job){
 
 var RW_BTN_HTML = "";
 
+function rwIsLink(s){
+  s = (s || "").trim();
+  return s.length < 400 && s.indexOf("\n") < 0 && !/\s/.test(s)
+    && /^https?:\/\/(mp\.weixin\.qq\.com|weixin\.qq\.com)\//.test(s);
+}
+
+function rwHtmlToText(html){
+  var box = document.createElement("div");
+  box.innerHTML = html;
+  var out = [];
+  function walk(node){
+    if(node.nodeType === 3){ out.push(node.nodeValue); return; }
+    if(node.nodeType !== 1) return;
+    var tag = node.tagName.toLowerCase();
+    if(tag === "script" || tag === "style" || tag === "noscript") return;
+    if(tag === "img"){
+      var u = node.getAttribute("src") || node.getAttribute("data-src") || "";
+      if(u.toLowerCase().indexOf("http") !== 0) u = node.getAttribute("data-src") || "";
+      if(u.toLowerCase().indexOf("http") === 0) out.push("\n" + u + "\n");
+      return;
+    }
+    if(tag === "br"){ out.push("\n"); return; }
+    var block = /^(p|div|section|article|li|ul|ol|h[1-6]|blockquote|tr|td|figure|figcaption)$/.test(tag);
+    if(block) out.push("\n");
+    for(var c = node.firstChild; c; c = c.nextSibling) walk(c);
+    if(block) out.push("\n");
+  }
+  walk(box);
+  var s = out.join("").replace(/\u00a0/g, " ").replace(/[ \t\u3000]+/g, " ").replace(/\n{3,}/g, "\n\n");
+  return s.replace(/^[\s]+/, "").replace(/[\s]+$/, "");
+}
+
+function rwOnPaste(ev){
+  var el = ev.target;
+  if(!el || el.id !== "rwSrc") return;
+  var cd = ev.clipboardData || window.clipboardData;
+  if(!cd) return;
+  var html = "";
+  try { html = cd.getData("text/html") || ""; } catch(e){ html = ""; }
+  if(html.indexOf("<img") < 0) return;      // 只有文字：交给浏览器默认粘贴
+  ev.preventDefault();
+  var text = rwHtmlToText(html);
+  var s = el.selectionStart == null ? el.value.length : el.selectionStart;
+  var t = el.selectionEnd == null ? s : el.selectionEnd;
+  el.value = el.value.slice(0, s) + text + el.value.slice(t);
+  var pos = s + text.length;
+  el.selectionStart = el.selectionEnd = pos;
+  el.focus();
+  var n = (text.match(/https?:\/\//g) || []).length;
+  if(n) toast("已连同 " + n + " 张配图一起粘入");
+}
+
+document.addEventListener("paste", rwOnPaste, true);
+
 function rwStart(){
   var src = (document.getElementById("rwSrc").value || "").trim();
-  if(src.length < 80){ toast("先把整篇文章粘进来（正文不到 80 字没法改）"); return; }
+  if(!rwIsLink(src) && src.length < 80){ toast("粘公众号文章链接，或者把整篇文章粘进来"); return; }
   if(RW_STATE.busy){ toast("正在改写，稍等一下"); return; }
   var btn = document.getElementById("rwBtn");
   if(!RW_BTN_HTML) RW_BTN_HTML = btn.innerHTML;
@@ -4214,10 +4268,22 @@ function rwStart(){
   .then(function(){ if(!RW_STATE.timer) RW_STATE.busy = false; });
 }
 
+function rwProxyImgs(root){
+  var im = root.querySelectorAll("img");
+  for(var i = 0; i < im.length; i++){
+    var s = im[i].getAttribute("src") || "";
+    if(!s || s.indexOf("/api/img?") === 0) continue;
+    im[i].setAttribute("data-real", s);
+    im[i].setAttribute("src", "/api/img?u=" + encodeURIComponent(s));
+  }
+}
+
 function rwShow(d){
   var st = d.stats || {};
   document.getElementById("rwTitle").value = d.title || "";
-  document.getElementById("rwPreview").innerHTML = d.inner || d.html || "";
+  var box = document.getElementById("rwPreview");
+  box.innerHTML = d.inner || d.html || "";
+  rwProxyImgs(box);   // 预览走本地代理：mmbiz 图在非微信页面里直连只给 140×140 占位图
   document.getElementById("rwOut").style.display = "";
   var keep = (st.kept != null ? st.kept : st.images) || 0;
   var msg = "原文 " + (st.inChars || 0) + " 字 → 改写 " + (st.outChars || 0) + " 字 · 保留图片链接 "
@@ -4233,17 +4299,28 @@ function rwShow(d){
 }
 
 function rwCopyRich(){
-  var el = document.getElementById("rwPreview");
-  if(!el || !el.innerHTML){ toast("还没有内容"); return; }
+  var d = RW_STATE.res;
+  var html = (d && (d.inner || d.html)) || "";
+  if(!html){ toast("还没有内容"); return; }
+  // 从一份隐藏副本里复制：预览里的 img 走的是本地代理地址，复制必须是原始 CDN 链接
+  var box = document.getElementById("rwCopyBox");
+  if(!box){
+    box = document.createElement("div");
+    box.id = "rwCopyBox";
+    box.setAttribute("style", "position:fixed;left:-9999px;top:0;width:680px;margin:0;padding:0;background:#fff;");
+    document.body.appendChild(box);
+  }
+  box.innerHTML = html;
   var ok = false;
   try{
     var range = document.createRange();
-    range.selectNodeContents(el);
+    range.selectNodeContents(box);
     var sel = window.getSelection();
     sel.removeAllRanges(); sel.addRange(range);
     ok = document.execCommand("copy");
     sel.removeAllRanges();
   }catch(e){ ok = false; }
+  box.innerHTML = "";
   if(ok){ toast("已复制排版，去公众号编辑器里直接 Ctrl+V"); }
   else{ rwCopyHtml(); toast("富文本复制被拦，已复制 HTML 源码，粘到编辑器源码模式里"); }
 }
