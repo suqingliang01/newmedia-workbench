@@ -1987,6 +1987,7 @@ tbody tr:hover td{background:#F5F9FF !important}
         <button class="tab" data-ctab="cover">2.35:1 封面</button>
         <button class="tab" data-ctab="img">3:4 套图</button>
         <button class="tab" data-ctab="video">视频口播文案</button>
+        <button class="tab" data-ctab="rw">文章改写</button>
       </div>
 
       <!-- 公众号文章 -->
@@ -2055,6 +2056,52 @@ tbody tr:hover td{background:#F5F9FF !important}
           <span id="videoExtractHint" style="font-size:12px;color:var(--sub)"></span>
         </div>
         <div id="videoResult"></div>
+      </div>
+
+<!-- 文章改写：粘贴公众号原文 → 去重改写 → 排版成可直接粘贴的 HTML -->
+      <div id="rwPanel" style="display:none">
+        <div class="form-row">
+          <label>原文（在公众号文章页 Ctrl+A → Ctrl+C，直接粘到这里，图片链接会一起带过来）</label>
+          <textarea id="rwSrc" style="min-height:220px" placeholder="粘贴整篇文章：标题、正文、图片链接一起粘。改写只换说法，不改意思、不扩写，图片链接会原样留在对应位置。"></textarea>
+        </div>
+        <div class="form-row">
+          <label>配色（整篇只用一套）</label>
+          <div class="radio-row" id="rwPalRow">
+            <div class="opt on" data-v="blue">亮蓝</div>
+            <div class="opt" data-v="orange">琥珀橙</div>
+            <div class="opt" data-v="violet">紫藤</div>
+            <div class="opt" data-v="berry">莓红</div>
+          </div>
+        </div>
+        <div class="hint-row" id="rwHint">改写目标 = 平台判重不命中：换句式、换语序、换同义词，数字/专名/引文原样保留；标题重新起一个，不走原文标题。</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-blue" id="rwBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+            一键改写并排版
+          </button>
+          <span id="rwStat" style="font-size:12px;color:var(--sub)"></span>
+        </div>
+        <div id="rwOut" style="display:none;margin-top:16px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+            <span style="font-size:12px;font-weight:700;color:var(--sub)">新标题</span>
+            <input id="rwTitle" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--line,#e6e8ec);border-radius:6px;font-size:14px" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button class="btn btn-blue btn-sm" id="rwCopyRich">复制排版（直接粘进公众号编辑器）</button>
+            <button class="btn btn-ghost btn-sm" id="rwCopyHtml">复制 HTML 源码</button>
+            <button class="btn btn-ghost btn-sm" id="rwCopyTitle">复制标题</button>
+            <button class="btn btn-ghost btn-sm" id="rwDownload">下载 .html</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button class="btn btn-blue btn-sm" id="rwSyncJXY">同步到教育学苑</button>
+            <button class="btn btn-blue btn-sm" id="rwSyncAHP">同步到 AI学术圆桌派</button>
+            <span style="font-size:12px;color:var(--sub);line-height:28px">同步＝直接存进该账号公众号草稿箱（不群发）</span>
+          </div>
+          <div id="rwMsg" style="font-size:12px;color:var(--sub);margin-bottom:8px"></div>
+          <div style="border:1px solid #e6e8ec;border-radius:10px;background:#fff;max-height:560px;overflow:auto">
+            <div id="rwPreview" style="background:#fff"></div>
+          </div>
+        </div>
       </div>
 
       <!-- 2.35:1 封面 -->
@@ -3388,7 +3435,8 @@ var HIST_META={
   mp:{label:"公众号文章", empty:"还没有公众号文章记录。在「内容制作 → 公众号文章」生成后会出现在这里。"},
   img:{label:"3:4 套图", empty:"还没有套图记录。在「内容制作 → 3:4 套图」出图后会出现在这里。"},
   video:{label:"视频口播文案", empty:"还没有口播文案记录。在「内容制作 → 视频口播文案」生成后会出现在这里。"},
-  cover:{label:"2.35:1封面", empty:"还没有封面记录。在「内容制作 → 2.35:1 封面」生成后会出现在这里。"}
+  cover:{label:"2.35:1封面", empty:"还没有封面记录。在「内容制作 → 2.35:1 封面」生成后会出现在这里。"},
+  rw:{label:"文章改写", empty:"还没有改写记录。在「内容制作 → 文章改写」生成后会出现在这里。"}
 };
 var histShowAll = false;
 /* 历史里的栏目名可能带后缀（一键创作 / 直接生成 / 批量生成 / 原文直出），比对时只取栏目码 */
@@ -3419,10 +3467,12 @@ function focusCraftTab(type){
     x.classList.toggle("active", x.getAttribute("data-ctab")===type);
   });
   var mp=document.getElementById("mpPanel"), im=document.getElementById("imgPanel"), vd=document.getElementById("videoPanel"), cv=document.getElementById("coverPanel");
+  var rw=document.getElementById("rwPanel");
   if(mp) mp.style.display = type==="mp" ? "" : "none";
   if(im) im.style.display = type==="img" ? "" : "none";
   if(vd) vd.style.display = type==="video" ? "" : "none";
   if(cv) cv.style.display = type==="cover" ? "" : "none";
+  if(rw) rw.style.display = type==="rw" ? "" : "none";
   renderHist();
 }
 function renderHist(){
@@ -4088,6 +4138,173 @@ function genScript(){
     .then(function(){ btn.disabled=false; btn.innerHTML=old; setSyncing(false); });
 }
 
+/* ============ 文章改写：粘贴 → 去重改写 → 全内联排版 ============ */
+var RW_STATE = { palette: "blue", job: null, timer: null, res: null };
+var RW_PAL_NAME = { blue: "亮蓝", orange: "琥珀橙", violet: "紫藤", berry: "莓红" };
+
+function rwSetStat(t){ var e=document.getElementById("rwStat"); if(e) e.textContent = t || ""; }
+
+function rwPoll(job){
+  fetch("/api/rewrite/job?job=" + encodeURIComponent(job))
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(!d || d.ok === false){
+        throw new Error((d && d.error) || "任务丢失");
+      }
+      if(d.status === "failed"){
+        throw new Error(d.error || "改写失败");
+      }
+      if(d.status === "done"){
+        RW_STATE.res = d;
+        rwShow(d);
+        rwSetStat("");
+        var btn = document.getElementById("rwBtn");
+        if(btn){ btn.disabled = false; btn.innerHTML = RW_BTN_HTML; }
+        taskDone("改写");
+        return;
+      }
+      rwSetStat((d.stage || "处理中") + "… " + (d.progress || 0) + "%");
+      RW_STATE.timer = setTimeout(function(){ rwPoll(job); }, 2000);
+    })
+    .catch(function(err){
+      rwSetStat("失败：" + ((err && err.message) || "未知错误"));
+      toast("改写失败：" + ((err && err.message) || "未知错误"));
+      var btn = document.getElementById("rwBtn");
+      if(btn){ btn.disabled = false; btn.innerHTML = RW_BTN_HTML; }
+    });
+}
+
+var RW_BTN_HTML = "";
+
+function rwStart(){
+  var src = (document.getElementById("rwSrc").value || "").trim();
+  if(src.length < 80){ toast("先把整篇文章粘进来（正文不到 80 字没法改）"); return; }
+  if(RW_STATE.busy){ toast("正在改写，稍等一下"); return; }
+  var btn = document.getElementById("rwBtn");
+  if(!RW_BTN_HTML) RW_BTN_HTML = btn.innerHTML;
+  RW_STATE.busy = true;
+  btn.disabled = true; btn.innerHTML = "改写中…（长文约 1-3 分钟）";
+  rwSetStat("提交中…");
+  document.getElementById("rwOut").style.display = "none";
+  fetch("/api/rewrite/start", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ text: src, palette: RW_STATE.palette })
+  })
+  .then(function(r){
+    if(!r.ok){
+      return r.json().catch(function(){ return null; }).then(function(j){
+        throw new Error((j && (j.error || j.message)) || ("HTTP " + r.status));
+      });
+    }
+    return r.json();
+  })
+  .then(function(d){
+    if(!d || d.ok === false) throw new Error((d && d.error) || "提交失败");
+    RW_STATE.job = d.jobId;
+    rwPoll(d.jobId);
+  })
+  .catch(function(err){
+    RW_STATE.busy = false;
+    btn.disabled = false; btn.innerHTML = RW_BTN_HTML;
+    var msg = (err && err.message) || "未知错误";
+    if(!LOCAL_MODE && /^HTTP \d{3}$/.test(msg)) msg = "需要本地服务：先双击「启动工作台.bat」";
+    rwSetStat("失败：" + msg);
+    toast("改写失败：" + msg);
+  })
+  .then(function(){ if(!RW_STATE.timer) RW_STATE.busy = false; });
+}
+
+function rwShow(d){
+  var st = d.stats || {};
+  document.getElementById("rwTitle").value = d.title || "";
+  document.getElementById("rwPreview").innerHTML = d.inner || d.html || "";
+  document.getElementById("rwOut").style.display = "";
+  var keep = (st.kept != null ? st.kept : st.images) || 0;
+  var msg = "原文 " + (st.inChars || 0) + " 字 → 改写 " + (st.outChars || 0) + " 字 · 保留图片链接 "
+    + keep + "/" + (st.images || 0) + " · " + (st.seconds || 0) + " 秒 · 配色 " + (RW_PAL_NAME[RW_STATE.palette] || "");
+  if(d.lostImages && d.lostImages.length) msg += " · 有 " + d.lostImages.length + " 张图片链接位置对不上，已按原顺序补在正文里";
+  document.getElementById("rwMsg").textContent = msg;
+  addHist("rw", "", "", d.title || "文章改写", d.inner || "",
+          { html: d.inner || "", full: d.html || "", palette: RW_STATE.palette,
+            paletteName: RW_PAL_NAME[RW_STATE.palette] || "",
+            text: (d.inner || "").replace(/<[^>]+>/g, ""), chars: st.outChars || 0,
+            imgs: true, count: keep });
+  renderHist();
+}
+
+function rwCopyRich(){
+  var el = document.getElementById("rwPreview");
+  if(!el || !el.innerHTML){ toast("还没有内容"); return; }
+  var ok = false;
+  try{
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    ok = document.execCommand("copy");
+    sel.removeAllRanges();
+  }catch(e){ ok = false; }
+  if(ok){ toast("已复制排版，去公众号编辑器里直接 Ctrl+V"); }
+  else{ rwCopyHtml(); toast("富文本复制被拦，已复制 HTML 源码，粘到编辑器源码模式里"); }
+}
+
+function rwCopyHtml(){
+  var d = RW_STATE.res;
+  var html = (d && d.html) || "";
+  if(!html){ toast("还没有内容"); return; }
+  var ta = document.createElement("textarea");
+  ta.value = html; ta.style.position = "fixed"; ta.style.left = "-9999px";
+  document.body.appendChild(ta); ta.select();
+  var ok = false;
+  try{ ok = document.execCommand("copy"); }catch(e){ ok = false; }
+  document.body.removeChild(ta);
+  toast(ok ? "HTML 源码已复制" : "复制失败，请手动选中");
+}
+
+function rwCopyTitle(){
+  var t = document.getElementById("rwTitle");
+  if(!t || !t.value){ toast("还没有标题"); return; }
+  t.select();
+  var ok = false;
+  try{ ok = document.execCommand("copy"); }catch(e){ ok = false; }
+  toast(ok ? "标题已复制" : "复制失败");
+}
+
+function rwDownload(){
+  var d = RW_STATE.res;
+  if(!d || !d.html){ toast("还没有内容"); return; }
+  var name = (d.title || "文章改写").replace(/[\\\/:*?"<>|]/g, "").slice(0, 30) + ".html";
+  var blob = new Blob([d.html], { type: "text/html;charset=utf-8" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 800);
+}
+
+document.addEventListener("click", function(ev){
+  var t = ev.target && ev.target.closest ? ev.target.closest("#rwBtn,#rwCopyRich,#rwCopyHtml,#rwCopyTitle,#rwDownload,#rwSyncJXY,#rwSyncAHP,#rwPalRow .opt") : null;
+  if(!t) return;
+  if(t.id === "rwBtn"){ rwStart(); return; }
+  if(t.id === "rwCopyRich"){ rwCopyRich(); return; }
+  if(t.id === "rwCopyHtml"){ rwCopyHtml(); return; }
+  if(t.id === "rwCopyTitle"){ rwCopyTitle(); return; }
+  if(t.id === "rwDownload"){ rwDownload(); return; }
+  if(t.id === "rwSyncJXY" || t.id === "rwSyncAHP"){
+    var res = RW_STATE.res;
+    if(!res || !res.html){ toast("还没有改写结果"); return; }
+    var code = t.id === "rwSyncAHP" ? "AHP" : "JXY";
+    var ttl = (document.getElementById("rwTitle").value || res.title || "").trim();
+    pubArticleToDraft({ title: ttl, html: res.html, acct: code }, t);
+    return;
+  }
+  if(t.parentNode && t.parentNode.id === "rwPalRow"){
+    Array.prototype.forEach.call(t.parentNode.querySelectorAll(".opt"), function(o){ o.classList.remove("on"); });
+    t.classList.add("on");
+    RW_STATE.palette = t.getAttribute("data-v") || "blue";
+  }
+});
+
 /* ============ 统一刷新入口 ============ */
 function refreshAll(){
   refreshTopics();
@@ -4745,6 +4962,8 @@ function bindEvents(){
       document.getElementById("imgPanel").style.display = state.ctab==="img"?"":"none";
       document.getElementById("videoPanel").style.display = state.ctab==="video"?"":"none";
       if(cvp) cvp.style.display = state.ctab==="cover"?"":"none";
+      var rwp=document.getElementById("rwPanel");
+      if(rwp) rwp.style.display = state.ctab==="rw"?"":"none";
     });
   });
   // 公众号账号选择

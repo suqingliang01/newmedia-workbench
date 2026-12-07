@@ -1162,6 +1162,421 @@ def borrow_album_status(job_id):
     return d
 
 
+# ---- Rewrite: pasted wechat article -> de-dup rewrite -> all-inline wechat html ------
+# The model only produces text blocks; every style attribute is emitted here so the
+# pasted result keeps formatting inside the WeChat editor (no <style>, no class).
+REWRITE_PROMPTS = os.path.join(BASE, 'data', 'rewrite_prompts.json')
+REWRITE_JOBS = {}
+
+RW_PALETTES = {
+    'blue': {'name': '\u4eae\u84dd', 'main': '#2563EB', 'note': '#EAF3FF',
+             'end': '#F7F9FC', 'bar': '#8FB6E8'},
+    'orange': {'name': '\u7425\u73c0\u6a59', 'main': '#D97706', 'note': '#FDF3E3',
+               'end': '#FBF8F3', 'bar': '#EFC389'},
+    'violet': {'name': '\u7d2b\u85e4', 'main': '#7C5CD6', 'note': '#F1EDFC',
+               'end': '#F8F7FB', 'bar': '#C0AEEC'},
+    'berry': {'name': '\u8393\u7ea2', 'main': '#C2417B', 'note': '#FBEAF2',
+              'end': '#FAF6F8', 'bar': '#E39EC1'},
+}
+
+RW_CONTAINER = ('max-width:680px;margin:0 auto;padding:24px 16px;'
+                "font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;"
+                'font-size:15px;line-height:1.75;color:#626262;')
+
+RW_IMG_TAG = '@@IMG%s@@'
+
+
+def _rw_cfg():
+    try:
+        with io.open(REWRITE_PROMPTS, encoding='utf-8') as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _rw_msg(key, default=''):
+    v = (_rw_cfg().get('msgs') or {}).get(key)
+    return v if v else default
+
+
+def _rw_esc(s):
+    s = '' if s is None else str(s)
+    return (s.replace('&', '&amp;').replace('<', '&lt;')
+             .replace('>', '&gt;').replace('"', '&quot;'))
+
+
+def _rw_inline(s, color):
+    """Escape a text run, then turn **...** into the highlight strong tag."""
+    t = _rw_esc(s)
+    t = re.sub(r'\*\*(.+?)\*\*', r'<strong style="color:%s;font-weight:800;">\1</strong>' % color, t)
+    t = t.replace('**', '')
+    return t
+
+
+def _rw_is_image_url(u):
+    ul = u.lower()
+    if re.search(r'(qpic\.cn|qlogo\.cn|mmbiz\.qpic|wx_fmt=|/mmbiz_)', ul):
+        return True
+    return bool(re.search(r'\.(png|jpe?g|gif|webp|bmp)(\?|#|$)', ul))
+
+
+def _rw_mask_images(text):
+    """Lift every image url out of the prose and leave a stable placeholder."""
+    out, imgs = [], []
+    pos = 0
+    for m in re.finditer(r'https?://[^\s<>"\'\u3000]+', text):
+        u = m.group(0)
+        u = u.rstrip('\uff0c\u3002\uff1b\uff1a\uff09\uff3d\uff01\uff1f,.;:)]}\u300b')
+        if not _rw_is_image_url(u):
+            continue
+        out.append(text[pos:m.start()])
+        imgs.append(u)
+        out.append(' ' + (RW_IMG_TAG % len(imgs)) + ' ')
+        pos = m.start() + len(u)
+    out.append(text[pos:])
+    return ''.join(out), imgs
+
+
+def _rw_clean_text(t):
+    s = t or ''
+    s = s.replace('\r\n', '\n').replace('\r', '\n').replace('\u00a0', ' ')
+    s = re.sub(r'<br\s*/?>', '\n', s, flags=re.I)
+    s = re.sub(r'</(p|div|section|h[1-6]|li|tr)>', '\n', s, flags=re.I)
+    s = re.sub(r'<[^>]{1,400}>', '', s)
+    s = s.replace('&nbsp;', ' ').replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')
+    s = re.sub(r'[ \t\u3000]+', ' ', s)
+    s = re.sub(r'\n{3,}', '\n\n', s)
+    return s.strip()
+
+
+def _rw_paras(t):
+    """One non-empty line = one paragraph (this is how a wechat article copies out)."""
+    return [x.strip() for x in (t or '').split('\n') if x.strip()]
+
+
+def _rw_chunks(t, limit=1300):
+    """Split at paragraph boundaries so each chunk stays inside a comfortable token budget."""
+    paras = [p for p in re.split(r'\n{2,}', t) if p.strip()]
+    if len(paras) <= 1:
+        paras = [p for p in t.split('\n') if p.strip()]
+    chunks, cur = [], ''
+    for p in paras:
+        if cur and len(cur) + len(p) > limit:
+            chunks.append(cur.strip())
+            cur = p
+        else:
+            cur = (cur + '\n\n' + p) if cur else p
+    if cur.strip():
+        chunks.append(cur.strip())
+    if len(chunks) > 14:
+        merged = []
+        step = len(chunks) / 14.0
+        for i in range(14):
+            a = int(i * step)
+            b = int((i + 1) * step)
+            merged.append('\n\n'.join(chunks[a:b]))
+        chunks = [c for c in merged if c.strip()]
+    return chunks
+
+
+def _rw_norm_blocks(blocks):
+    out = []
+    for b in blocks or []:
+        if not isinstance(b, dict):
+            continue
+        t = str(b.get('t') or 'p').lower()
+        x = str(b.get('x') or b.get('text') or '').strip()
+        if not x:
+            continue
+        if t not in ('p', 'h2', 'h1', 'img', 'note', 'src'):
+            t = 'p'
+        out.append({'t': t, 'x': x})
+    return out
+
+
+def _rw_title(text, fallback):
+    tpl = _rw_cfg().get('titlePrompt') or ''
+    if not tpl:
+        return fallback[:24]
+    try:
+        out = call_llm(tpl.replace('{TEXT}', text[:2600]), maxtok=300, temperature=0.7)
+        j = _json_loose(out)
+        t = str(j.get('title') or '').strip().strip('\u300a\u300b"\'')
+        t = re.sub(r'[#*`]', '', t)
+        if len(t) > 30 and '\uff0c' in t:
+            head = t.split('\uff0c')[0]
+            if 14 <= len(head) <= 30:
+                t = head
+        if len(t) >= 8:
+            return t[:40]
+    except Exception:
+        pass
+    return fallback[:24]
+
+
+def _rw_blocks_for(chunk, idx, n, title):
+    """Return (blocks, last_error). Falls back to the untouched sentences."""
+    tpl = _rw_cfg().get('rewritePrompt') or ''
+    if not tpl:
+        return [{'t': 'p', 'x': x} for x in chunk.split('\n\n') if x.strip()], 'no prompt'
+    prompt = (tpl.replace('{IDX}', str(idx)).replace('{N}', str(n))
+              .replace('{TITLE_HINT}', title).replace('{TEXT}', chunk))
+    last = ''
+    for attempt in range(2):
+        try:
+            out = call_llm(prompt, maxtok=3200, temperature=0.55 if attempt == 0 else 0.35)
+            j = _json_loose(out)
+            blocks = _rw_norm_blocks(j.get('blocks') if isinstance(j, dict) else None)
+            if blocks:
+                return blocks, ''
+            last = 'empty blocks'
+        except Exception as e:
+            last = str(e)[:120]
+    return [{'t': 'p', 'x': x} for x in chunk.split('\n\n') if x.strip()], last
+
+
+def _rw_html_p(text, color):
+    return ('<p style="font-size:15px;color:#626262;text-align:justify;line-height:1.75;'
+            'letter-spacing:1px;margin:0 0 13px;padding:0;">%s</p>' % _rw_inline(text, color))
+
+
+def _rw_html_h2(text, color):
+    return ('<h2 style="font-size:17px;font-weight:800;color:%s;line-height:1.5;'
+            'margin:26px 0 12px;padding:0;">'
+            '<span style="display:inline-block;width:6px;height:16px;background-color:%s;'
+            'border-radius:3px;margin-right:10px;vertical-align:-2px;"></span>%s</h2>'
+            % (color, color, _rw_inline(text, color)))
+
+
+def _rw_html_img(url):
+    return ('<p style="font-family:Consolas,monospace;font-size:13px;line-height:1.6;'
+            'letter-spacing:0;color:#4a4f57;background-color:#F5F6F7;border-radius:6px;'
+            'padding:10px 12px;margin:0 0 14px;word-break:break-all;text-align:left;">%s</p>'
+            % _rw_esc(url))
+
+
+def _rw_html_note(label, text, pal, kind='note'):
+    bg = pal['note'] if kind == 'note' else pal['end']
+    bar = pal['main'] if kind == 'note' else pal['bar']
+    pad = '14px 16px' if kind == 'note' else '12px 16px'
+    body_color = '#626262' if kind == 'note' else '#666666'
+    lab = ''
+    if label:
+        lead = text.strip()
+        for sep in ('\uff1a', ':', ' '):
+            if lead.startswith(label + sep):
+                text = lead[len(label) + 1:].strip()
+                break
+        else:
+            if lead.startswith(label):
+                text = lead[len(label):].lstrip('\uff1a: ')
+        lab = ('<p style="font-size:12px;font-weight:800;letter-spacing:2px;color:%s;'
+               'margin:0 0 8px;padding:0;">%s</p>'
+               % (bar if kind != 'note' else pal['main'], _rw_esc(label)))
+    return ('<section style="background-color:%s;border-left:3px solid %s;'
+            'border-radius:0 6px 6px 0;padding:%s;margin:0 0 %s;">%s'
+            '<p style="font-size:14px;color:%s;text-align:justify;line-height:1.75;'
+            'letter-spacing:1px;margin:0;padding:0;">%s</p></section>'
+            % (bg, bar, pad, '26px' if kind == 'note' else '24px', lab,
+               body_color, _rw_inline(text, pal['main'])))
+
+
+def _rw_fix_blocks(blocks):
+    """Repair seams between chunks: dangling punctuation, repeated headings, pushed images."""
+    out = []
+    punct = '\uff0c\u3002\u3001\uff1b\uff1a\uff01\uff1f\uff09\u300b,.;:!?)]}%'
+    for b in blocks:
+        x = b['x']
+        if b['t'] == 'p' and out and out[-1]['t'] == 'p' and x[:1] in punct:
+            out[-1] = {'t': 'p', 'x': out[-1]['x'].rstrip() + x}
+            continue
+        if b['t'] == 'h2' and out and out[-1]['t'] == 'h2' and out[-1]['x'].strip() == x.strip():
+            continue
+        out.append(dict(b))
+    i = 0
+    while i < len(out) - 1:
+        if out[i]['t'] == 'h2' and out[i + 1]['t'] == 'img':
+            out[i], out[i + 1] = out[i + 1], out[i]
+            i += 2
+            continue
+        i += 1
+    return out
+
+
+def _rw_assemble(title, blocks, pal):
+    """Build the final all-inline document and return (inner_html, full_html, n_img)."""
+    color = pal['main']
+    parts = ['<h1 style="font-size:21px;font-weight:800;color:#14181f;line-height:1.45;'
+             'margin:0 0 22px;padding:0;letter-spacing:0.5px;">%s</h1>' % _rw_esc(title)]
+    n_img = 0
+    for b in blocks:
+        t, x = b['t'], b['x']
+        if t == 'h2':
+            parts.append(_rw_html_h2(x, color))
+        elif t == 'h1':
+            parts.append('<h2 style="font-size:18px;font-weight:800;color:%s;line-height:1.5;'
+                         'margin:28px 0 12px;padding:0;">%s</h2>' % (color, _rw_inline(x, color)))
+        elif t == 'img':
+            u = x.strip()
+            parts.append(_rw_html_img(u))
+            n_img += 1
+        elif t == 'note':
+            parts.append(_rw_html_note(_rw_msg('noteLabel', ''), x, pal, 'note'))
+        elif t == 'src':
+            parts.append(_rw_html_note(_rw_msg('srcLabel', ''), x, pal, 'src'))
+        else:
+            # text only: image slots never reach the model, but strip stray tokens just in case
+            clean = re.sub(r'@@IMG\d+@@', '', x).strip()
+            clean = re.sub(r'\s{2,}', ' ', clean)
+            if clean:
+                parts.append(_rw_html_p(clean, color))
+    inner = '\n'.join(parts)
+    return inner, n_img
+
+
+def _rw_doc(title, inner):
+    return ('<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n'
+            '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
+            '<title>%s</title>\n</head>\n<body style="margin:0;padding:0;background-color:#ffffff;">\n'
+            '<div style="%s">\n%s\n</div>\n</body>\n</html>' % (_rw_esc(title), RW_CONTAINER, inner))
+
+
+def _rw_text_units(text):
+    """Split into ('t', prose) / ('i', url) units. Images never go through the model."""
+    units, pos = [], 0
+    for m in re.finditer(r'https?://[^\s<>"\'\u3000]+', text):
+        u = m.group(0).rstrip('\uff0c\u3002\uff1b\uff1a\uff09\uff3d\uff01\uff1f,.;:)]}\u300b')
+        if not _rw_is_image_url(u):
+            continue
+        seg = text[pos:m.start()]
+        if seg.strip():
+            units.append(('t', seg))
+        units.append(('i', u))
+        pos = m.start() + len(u)
+    tail = text[pos:]
+    if tail.strip():
+        units.append(('t', tail))
+    return units
+
+
+def _rw_seq(units, limit=1300):
+    """Group prose into chunks while keeping every image in its original position."""
+    seq, buf = [], ''
+    for kind, val in units:
+        if kind == 'i':
+            if buf.strip():
+                for c in _rw_chunks(buf, limit):
+                    seq.append(('t', c))
+                buf = ''
+            seq.append(('i', val))
+        else:
+            buf = (buf + '\n\n' + val) if buf else val
+            if len(buf) > limit:
+                cs = _rw_chunks(buf, limit)
+                for c in cs[:-1]:
+                    seq.append(('t', c))
+                buf = cs[-1] if cs else ''
+    if buf.strip():
+        for c in _rw_chunks(buf, limit):
+            seq.append(('t', c))
+    return seq
+
+
+def _rw_worker(job_id, req):
+    job = REWRITE_JOBS.get(job_id) or {}
+
+    def upd(**kw):
+        job.update(kw)
+        REWRITE_JOBS[job_id] = job
+
+    t0 = time.time()
+    try:
+        raw = str(req.get('text') or '')
+        text = _rw_clean_text(raw)
+        if len(text) < 80:
+            raise RuntimeError(_rw_msg('tooShort', 'text too short'))
+        if len(text) > 20000:
+            text = text[:20000]
+        upd(stage=_rw_msg('stageRead', 'reading'), progress=6)
+        paras = _rw_paras(text)
+        orig_title = ''
+        # a pasted wechat article starts with its own title line: never let it leak into the body
+        if len(paras) > 2 and len(paras[0]) <= 40 and not re.search(r'[\u3002\uff01\uff1f!\uff1b;\uff1a:]$', paras[0]):
+            orig_title = paras[0]
+            text = '\n'.join(paras[1:])
+        seq = _rw_seq(_rw_text_units(text))
+        imgs = [x for k, x in seq if k == 'i']
+        n = len([x for k, x in seq if k == 't'])
+        upd(total=n, images=len(imgs), origTitle=orig_title)
+        fallback = orig_title or (paras[1] if len(paras) > 1 else text[:24])
+        upd(stage=_rw_msg('stageTitle', 'title'), progress=12)
+        title = _rw_title(text, fallback)
+        blocks, warns = [], []
+        idx = 0
+        for kind, val in seq:
+            if time.time() - t0 > 900:
+                raise RuntimeError('timeout after 900s')
+            if kind == 'i':
+                blocks.append({'t': 'img', 'x': val})
+                continue
+            idx += 1
+            upd(stage=_rw_msg('stageRewrite', 'rewriting').replace('{i}', str(idx)).replace('{n}', str(n)),
+                progress=15 + int(72.0 * (idx - 1) / max(1, n)))
+            got, err = _rw_blocks_for(val, idx, n, title)
+            if err:
+                warns.append('chunk %d fallback: %s' % (idx, err))
+            blocks.extend(got)
+        blocks = _rw_fix_blocks(blocks)
+        if orig_title:
+            nt = re.sub(r'[\W_]+', '', orig_title)
+            blocks = [b for b in blocks
+                      if not (b['t'] == 'h2' and re.sub(r'[\W_]+', '', b['x']) == nt)]
+        upd(stage=_rw_msg('stageBuild', 'building'), progress=92)
+        pal = RW_PALETTES.get(req.get('palette') or 'blue') or RW_PALETTES['blue']
+        inner, n_img = _rw_assemble(title, blocks, pal)
+        full = _rw_doc(title, inner)
+        lost = [i + 1 for i, u in enumerate(imgs) if _rw_esc(u) not in inner]
+        kept = len(imgs) - len(lost)
+        plain = re.sub(r'<[^>]+>', '', inner)
+        upd(status='done', progress=100, stage=_rw_msg('stageDone', 'done'),
+            title=title, html=full, inner=inner, imgCount=n_img, chunks=n,
+            stats={'inChars': len(text), 'outChars': len(plain), 'images': len(imgs),
+                   'kept': kept, 'chunks': n,
+                   'seconds': round(time.time() - t0, 1)},
+            warnings=warns[:6], lostImages=lost)
+    except Exception as e:
+        upd(status='failed', error=str(e)[:300], progress=100)
+
+
+def rewrite_start(req):
+    req = req or {}
+    text = str(req.get('text') or '').strip()
+    if not text:
+        return {'ok': False, 'error': _rw_msg('noText', 'empty text')}
+    for k, v in list(REWRITE_JOBS.items()):
+        if v.get('status') == 'running' and (time.time() - (v.get('at') or 0)) > 1200:
+            REWRITE_JOBS.pop(k, None)
+    if len(REWRITE_JOBS) > 12:
+        for k in sorted(REWRITE_JOBS.keys(), key=lambda x: REWRITE_JOBS[x].get('at') or 0)[:6]:
+            REWRITE_JOBS.pop(k, None)
+    job_id = 'rw%x' % int(time.time() * 1000)
+    REWRITE_JOBS[job_id] = {'id': job_id, 'status': 'running', 'stage': '', 'progress': 1,
+                            'at': time.time(), 'title': '', 'html': '', 'error': '',
+                            'chars': len(text)}
+    threading.Thread(target=_rw_worker, args=(job_id, dict(req)), daemon=True).start()
+    return {'ok': True, 'jobId': job_id, 'status': 'running'}
+
+
+def rewrite_status(job_id):
+    j = REWRITE_JOBS.get(job_id)
+    if not j:
+        return {'ok': False, 'error': _rw_msg('jobLost', 'job expired')}
+    d = dict(j)
+    d['ok'] = True
+    d['jobId'] = job_id
+    return d
+
+
 COVER_DIR = os.path.join(BASE, 'data', 'covers')
 
 
@@ -6288,6 +6703,10 @@ class H(BaseHTTPRequestHandler):
             qs = urllib.parse.urlparse(self.path).query
             q = urllib.parse.parse_qs(qs)
             return self._json(borrow_album_status((q.get('job') or [''])[0]))
+        if path == '/api/rewrite/job':
+            qs = urllib.parse.urlparse(self.path).query
+            q = urllib.parse.parse_qs(qs)
+            return self._json(rewrite_status((q.get('job') or [''])[0]))
         if path == '/api/borrow/img':
             qs = urllib.parse.urlparse(self.path).query
             q = urllib.parse.parse_qs(qs)
@@ -6693,6 +7112,14 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json({'ok': False, 'error': 'bad body: ' + str(e)[:120]}, 400)
             return self._json(borrow_album_start(req))
+
+        if path == '/api/rewrite/start':
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                req = json.loads(self.rfile.read(n).decode('utf-8', 'replace') or '{}') if n else {}
+            except Exception as e:
+                return self._json({'ok': False, 'error': 'bad body: ' + str(e)[:120]}, 400)
+            return self._json(rewrite_start(req))
 
         if path.startswith('/api/hub/'):
             try:
