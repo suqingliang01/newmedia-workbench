@@ -17,7 +17,7 @@ python check_env.py
 ```
 ok  Python 3.13.14
 ok  项目文件完整（server.py / index.html / config.example.json）
---  飞书多维表未配置 → 选题灵感 / 一键借鉴 没有数据
+--  飞书多维表未配置 → 选题灵感 没有数据（借鉴按链接取图）
 ok  依赖 playwright   已安装
 --  端口 8765 已被占用 —— 可能已有一个实例在跑
 ```
