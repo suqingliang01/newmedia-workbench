@@ -2085,6 +2085,7 @@ tbody tr:hover td{background:#F5F9FF !important}
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
             <span style="font-size:12px;font-weight:700;color:var(--sub)">新标题</span>
             <input id="rwTitle" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--line,#e6e8ec);border-radius:6px;font-size:14px" />
+            <span style="font-size:12px;color:var(--sub)">标题单独复制到公众号标题栏，正文里不带大标题</span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
             <button class="btn btn-blue btn-sm" id="rwCopyRich">复制排版（直接粘进公众号编辑器）</button>
@@ -4278,8 +4279,14 @@ function rwProxyImgs(root){
   }
 }
 
+/* 正文不带大标题：标题走公众号自己的标题栏，这里兜底清掉历史记录里遗留的 h1 */
+function rwStripH1(html){
+  return String(html || "").replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, "");
+}
+
 function rwShow(d){
   var st = d.stats || {};
+  if(d.inner) d.inner = rwStripH1(d.inner);
   document.getElementById("rwTitle").value = d.title || "";
   var box = document.getElementById("rwPreview");
   box.innerHTML = d.inner || d.html || "";
@@ -4372,7 +4379,7 @@ document.addEventListener("click", function(ev){
     if(!res || !res.html){ toast("还没有改写结果"); return; }
     var code = t.id === "rwSyncAHP" ? "AHP" : "JXY";
     var ttl = (document.getElementById("rwTitle").value || res.title || "").trim();
-    pubArticleToDraft({ title: ttl, html: res.html, acct: code }, t);
+    pubArticleToDraft({ title: ttl, html: rwStripH1(res.html || res.inner), acct: code }, t);
     return;
   }
   if(t.parentNode && t.parentNode.id === "rwPalRow"){
@@ -5094,7 +5101,7 @@ function bindEvents(){
     if(hp){
       var hh=state.hist.find(function(x){return x.id===hp.getAttribute("data-histpub");});
       if(!hh) return;
-      pubArticleToDraft({ acct: hh.acct, title: hh.title, html: hh.html }, hp);
+      pubArticleToDraft({ acct: hh.acct, title: hh.title, html: rwStripH1(hh.html) }, hp);
       return;
     }
     if(da){
@@ -5124,7 +5131,7 @@ function bindEvents(){
       var box=document.getElementById("hpv-"+(h3?h3.id:""));
       if(h3 && box){
         var open = box.style.display !== "none";
-        if(!open && !box.innerHTML) box.innerHTML = h3.html;
+        if(!open && !box.innerHTML) box.innerHTML = rwStripH1(h3.html);
         box.style.display = open ? "none" : "";
         pv.textContent = open ? "查看排版" : "收起排版";
       }

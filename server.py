@@ -1502,10 +1502,18 @@ def _rw_fix_blocks(blocks):
 
 
 def _rw_assemble(title, blocks, pal):
-    """Build the final all-inline document and return (inner_html, full_html, n_img)."""
+    """Build the body (no title heading) and return (inner_html, n_img).
+
+    The title is delivered separately: the wechat editor has its own title field, so any
+    heading carrying the title would only have to be deleted by hand after pasting.
+    """
     color = pal['main']
-    parts = ['<h1 style="font-size:21px;font-weight:800;color:#14181f;line-height:1.45;'
-             'margin:0 0 22px;padding:0;letter-spacing:0.5px;">%s</h1>' % _rw_esc(title)]
+    parts = []
+    # drop leading headings that merely repeat the title (model sometimes echoes it)
+    _tk = re.sub(r'[\s\u3000]+', '', title or '')
+    while blocks and blocks[0]['t'] in ('h1', 'h2') \
+            and re.sub(r'[\s\u3000]+', '', blocks[0]['x']) == _tk:
+        blocks = blocks[1:]
     n_img = 0
     for b in blocks:
         t, x = b['t'], b['x']
