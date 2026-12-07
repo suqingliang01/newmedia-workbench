@@ -1,5 +1,7 @@
 config.json
-data/
+# data/ 只提交「借鉴」的提示词模板，其余都是运行时数据
+data/*
+!data/borrow_prompts.json
 out/
 logs/
 cache/

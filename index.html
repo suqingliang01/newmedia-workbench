@@ -830,10 +830,22 @@ body.short #secHome .v-it{font-size:10px}
 .bm-hd b{font-size:15px}
 .bm-hd span{font-size:11.5px;color:var(--sub);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bm-hd button{border:0;background:#f2f4f8;border-radius:8px;width:30px;height:30px;font-size:17px;cursor:pointer;color:#5a6474}
-.bm-body{flex:1;min-height:0;display:flex;gap:16px;padding:16px 20px}
-.bm-cover{flex:0 0 180px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#f3f5f9;align-self:flex-start}
-.bm-cover img{width:100%;display:block}
-#bmText{flex:1;min-width:0;min-height:300px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.85;font-family:inherit;resize:vertical;outline:none}
+.bm-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px 20px;overflow:auto}
+.bm-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;flex:0 0 auto}
+.bm-thumb{flex:0 0 auto;width:72px;height:96px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#f3f5f9;cursor:zoom-in;position:relative}
+.bm-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.bm-thumb .n{position:absolute;left:3px;top:3px;background:rgba(17,24,39,.66);color:#fff;font-size:10px;line-height:15px;padding:0 4px;border-radius:4px}
+.bm-thumb.pending{display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--sub);cursor:default}
+.bm-prog{flex:0 0 auto;font-size:11.5px;color:var(--sub)}
+.bm-bar{height:4px;border-radius:2px;background:#eef1f6;overflow:hidden;margin-top:6px}
+.bm-bar i{display:block;height:100%;width:0;background:#b3202a;transition:width .3s}
+.bm-more{border:1px solid var(--line);border-radius:10px;background:#fbfcfe;flex:0 0 auto}
+.bm-more summary{cursor:pointer;padding:9px 12px;font-size:12px;color:var(--sub);font-weight:600;outline:none}
+.bm-more[open] summary{border-bottom:1px solid var(--line)}
+.bm-more .in{padding:10px 12px;max-height:200px;overflow:auto;font-size:12px;line-height:1.8;color:#4a5464;white-space:pre-wrap}
+.bm-fix{font-size:12px;line-height:1.9;color:#4a5464;padding:0 12px 10px;max-height:200px;overflow:auto}
+.bm-fix b{color:#b3202a}
+#bmText{flex:1;min-width:0;min-height:220px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.85;font-family:inherit;resize:vertical;outline:none}
 #bmText:focus{border-color:#b3202a}
 .bm-ft{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}
 .bm-ft span{flex:1;font-size:11.5px;color:var(--sub)}
@@ -2924,38 +2936,127 @@ function renderFav(){
   el.innerHTML=h || '<div style="padding:22px 0">这一类还没有收藏。</div>';
 }
 /* ===== 小绿书选题：借鉴 → 弹窗 → 存进 3:4 套图历史 ===== */
-var BORROW = {cur: null, dirty: false};
+var BORROW = {cur: null, dirty: false, job: "", timer: null};
+function bmSetStage(txt, pct){
+  var s = document.getElementById("bmStage");
+  if(s) s.textContent = txt || "";
+  var b = document.getElementById("bmBar");
+  if(b) b.style.width = Math.max(0, Math.min(100, pct || 0)) + "%";
+}
+function bmRenderStrip(pages, total){
+  var w = document.getElementById("bmStrip");
+  if(!w) return;
+  var n = total || (pages || []).length || 0;
+  if(!n){
+    if(w.getAttribute("data-n") !== "0"){ w.innerHTML = '<div class="bm-thumb pending" style="width:auto;padding:0 12px">图片还没下载完…</div>'; w.setAttribute("data-n", "0"); }
+    return;
+  }
+  var h = "";
+  for(var i = 0; i < n; i++){
+    var p = (pages || [])[i] || null;
+    if(p && p.thumb){
+      h += '<div class="bm-thumb" data-bmimg="' + esc(p.img || "") + '">'
+         + '<img src="' + p.thumb + '" alt=""><span class="n">' + (i + 1) + '</span></div>';
+    }else{
+      h += '<div class="bm-thumb pending">' + (i + 1) + '…</div>';
+    }
+  }
+  if(w.getAttribute("data-n") !== String(n) + ":" + String((pages || []).length)){
+    w.innerHTML = h;
+    w.setAttribute("data-n", String(n) + ":" + String((pages || []).length));
+  }
+}
+function bmRenderRaw(j){
+  var r = document.getElementById("bmRaw");
+  if(r) r.textContent = j.raw || "";
+  var f = document.getElementById("bmFix");
+  if(!f) return;
+  var fx = j.fixes || [], dp = j.dropped || [];
+  var h = "";
+  if(fx.length){
+    h += "<div style='padding:6px 0;font-weight:600;color:#111'>纠错记录（" + fx.length + " 处）</div>";
+    for(var i = 0; i < fx.length; i++){
+      var x = fx[i] || {};
+      h += "<div style='padding:2px 0'><b>第" + esc(x.page || "?") + "张 · " + esc(x.type || "修改") + "</b>："
+         + esc(x.from || "") + " → " + esc(x.to || "") + "</div>";
+    }
+  }
+  if(dp.length){
+    h += "<div style='padding:6px 0;font-weight:600;color:#111'>删掉的跨页重复</div>";
+    for(var k = 0; k < dp.length; k++){ h += "<div style='padding:2px 0'>· " + esc(dp[k]) + "</div>"; }
+  }
+  if(!h) h = "<div style='color:var(--sub)'>没有发现需要修改的地方，原文已经通顺。</div>";
+  f.innerHTML = h;
+}
+function bmApply(j){
+  bmSetStage(j.stage || "", j.progress || 0);
+  bmRenderStrip(j.pages || [], j.total || (j.pages || []).length || 0);
+  if(j.title) document.getElementById("bmMeta").textContent = (j.author ? j.author + " · " : "") + j.title;
+  var hint = document.getElementById("bmHint");
+  if(j.status === "done"){
+    document.getElementById("bmText").value = j.text || "";
+    BORROW.cur.text = j.text || "";
+    if(!BORROW.cur.cover && (j.pages || [])[0]) BORROW.cur.cover = j.pages[0].img;
+    var st = j.stats || {};
+    hint.textContent = (st.pages || 0) + " 张图有文字 · 原 " + (st.ocrChars || 0) + " 字 → 整理后 "
+                     + (st.chars || 0) + " 字 · 可编辑";
+    bmRenderRaw(j);
+  }else if(j.status === "failed"){
+    hint.textContent = "整理失败：" + (j.error || "未知原因");
+  }else{
+    hint.textContent = "正在处理，不要关闭这个窗口…";
+  }
+}
+function bmPoll(){
+  if(!BORROW.job) return;
+  fetch("/api/topic/borrow/job?job=" + encodeURIComponent(BORROW.job))
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j || j.ok === false) throw new Error((j && j.error) || "任务已失效");
+      bmApply(j);
+      if(j.status === "running"){ BORROW.timer = setTimeout(bmPoll, 1800); }
+      else { BORROW.timer = null; }
+    })
+    .catch(function(e){
+      document.getElementById("bmHint").textContent = "读取进度失败：" + e.message;
+      BORROW.timer = null;
+    });
+}
 function borrowOpen(url, title){
   var m = document.getElementById("bmMask");
   if(!m) return;
+  if(BORROW.timer){ clearTimeout(BORROW.timer); BORROW.timer = null; }
   document.getElementById("bmMeta").textContent = title || "";
-  document.getElementById("bmText").value = "正在取文案…";
-  document.getElementById("bmCover").removeAttribute("src");
-  document.getElementById("bmHint").textContent = "可直接编辑，关闭后会存进「3:4 套图」历史";
+  document.getElementById("bmText").value = "";
+  document.getElementById("bmText").placeholder = "正在下载图片并识别文字…";
+  document.getElementById("bmStrip").innerHTML = "";
+  document.getElementById("bmStrip").removeAttribute("data-n");
+  document.getElementById("bmRaw").textContent = "";
+  document.getElementById("bmFix").innerHTML = "";
+  document.getElementById("bmMore").removeAttribute("open");
+  bmSetStage("正在打开链接…", 3);
+  document.getElementById("bmHint").textContent = "下载全部图片 → 识别文字 → 纠错 → 整理成段落";
   m.style.display = "flex";
   BORROW.cur = {url: url, title: title, text: "", cover: "", saved: false};
-  fetch("/api/topic/borrow", {method: "POST",
+  BORROW.job = "";
+  fetch("/api/topic/borrow/album", {method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({url: url || "", title: title || ""})})
     .then(function(r){ return r.json(); })
     .then(function(d){
-      if(!d || d.ok === false) throw new Error((d && d.error) || "取文案失败");
-      var t = d.data || {};
-      BORROW.cur.text = t.text || "";
-      BORROW.cur.cover = t.cover || "";
-      document.getElementById("bmText").value = t.text || "（这条没有正文，需到原笔记里复制）";
-      if(t.cover) document.getElementById("bmCover").src = "/api/img?u=" + encodeURIComponent(t.cover);
-      document.getElementById("bmMeta").textContent = (t.author ? t.author + " · " : "") + (t.title || title || "");
-      document.getElementById("bmHint").textContent = (t.chars || 0) + " 字 · 可编辑，关闭后存入「3:4 套图」历史";
+      if(!d || d.ok === false) throw new Error((d && d.error) || "启动失败");
+      BORROW.job = d.jobId;
+      bmSetStage("正在打开链接…", 5);
+      bmPoll();
     })
     .catch(function(e){
-      document.getElementById("bmText").value = "";
-      document.getElementById("bmHint").textContent = "取文案失败：" + e.message;
+      document.getElementById("bmHint").textContent = "失败：" + e.message;
+      bmSetStage("", 0);
     });
 }
 function borrowPersist(){
   var txt = (document.getElementById("bmText").value || "").trim();
-  if(!txt || txt === "正在取文案…") return null;
+  if(!txt || !BORROW.cur) return null;
   BORROW.cur.text = txt;
   if(!BORROW.cur.saved){
     addHist("img", "", "小绿书借鉴", "借鉴 · " + (BORROW.cur.title || "").slice(0, 40),
@@ -2972,6 +3073,7 @@ function borrowPersist(){
   return txt;
 }
 function borrowClose(){
+  if(BORROW.timer){ clearTimeout(BORROW.timer); BORROW.timer = null; }
   var t = borrowPersist();
   document.getElementById("bmMask").style.display = "none";
   if(t) toast("已存入「3:4 套图」历史，可在历史记录里一键生成套图");
@@ -2979,6 +3081,8 @@ function borrowClose(){
 document.addEventListener("click", function(e){
   var b = e.target.closest && e.target.closest("[data-borrow]");
   if(b){ e.preventDefault(); borrowOpen(b.getAttribute("data-borrow"), b.getAttribute("data-bt") || ""); }
+  var bi = e.target.closest && e.target.closest("[data-bmimg]");
+  if(bi){ var bu = bi.getAttribute("data-bmimg"); if(bu) window.open(bu, "_blank"); }
   if(e.target.id === "bmClose" || e.target.id === "bmDone") borrowClose();
   if(e.target.id === "bmSave"){ var t = borrowPersist(); if(t) toast("已保存"); }
   if(e.target.id === "bmMask") borrowClose();
@@ -8270,10 +8374,11 @@ document.addEventListener('DOMContentLoaded', boot);
 
 <div id="bmMask" class="bm-mask" style="display:none">
   <div class="bm-box">
-    <div class="bm-hd"><b>借鉴文案</b><span id="bmMeta"></span><button id="bmClose">×</button></div>
+    <div class="bm-hd"><b>借鉴 · 图片文字整理</b><span id="bmMeta"></span><button id="bmClose">×</button></div>
     <div class="bm-body">
-      <div class="bm-cover" id="bmCoverWrap"><img id="bmCover" alt=""></div>
-      <textarea id="bmText" placeholder="正在取文案…"></textarea>
+      <div class="bm-strip" id="bmStrip"></div>
+      <div class="bm-prog"><span id="bmStage">准备中…</span><div class="bm-bar"><i id="bmBar"></i></div></div>
+      <textarea id="bmText" placeholder="正在下载图片并识别文字…"></textarea>
     </div>
     <div class="bm-ft">
       <span id="bmHint">可直接编辑，关闭后会存进「3:4 套图」历史</span>

@@ -768,6 +768,400 @@ def topic_borrow(req):
     }
 
 
+# ---- Borrow: download every image of a note -> OCR -> proofread + paragraph ----------
+# Workflow is fixed by product spec: images in, corrected & merged prose out.
+# Prompts and user-facing strings live in data/borrow_prompts.json so this file stays ASCII.
+BORROW_DIR = os.path.join(BASE, 'data', 'borrow')
+BORROW_PROMPTS = os.path.join(BASE, 'data', 'borrow_prompts.json')
+BORROW_JOBS = {}
+
+
+def _borrow_cfg():
+    try:
+        with io.open(BORROW_PROMPTS, encoding='utf-8') as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _bmsg(key, default=''):
+    v = (_borrow_cfg().get('msgs') or {}).get(key)
+    return v if v else default
+
+
+def _borrow_ua():
+    return ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36')
+
+
+def _borrow_browser_images(url):
+    """Logged-in XHS session opens the note page; __INITIAL_STATE__ holds the full imageList."""
+    script = os.path.join(YXER_DIR, 'xhs_note_images.js')
+    if not os.path.isfile(script):
+        return {'ok': False, 'error': 'missing script xhs_note_images.js'}
+    try:
+        accs = _xhs_accounts()
+    except Exception:
+        accs = []
+    if not accs:
+        return {'ok': False, 'error': 'no xhs account available'}
+    last = {'ok': False, 'error': 'not tried'}
+    for a in accs[:2]:
+        try:
+            r = subprocess.run(['node', script, a.get('id'), url], cwd=YXER_DIR,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=240,
+                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            lines = [x for x in (r.stdout or b'').decode('utf-8', 'replace').splitlines()
+                     if x.strip().startswith('{')]
+            if not lines:
+                err = (r.stderr or b'').decode('utf-8', 'replace').strip().replace('\n', ' ')
+                last = {'ok': False, 'error': ('node: ' + err[-200:]) if err else 'script no output'}
+                continue
+            d = json.loads(lines[-1])
+            if d.get('ok'):
+                d['via'] = 'browser'
+                return d
+            last = d
+        except Exception as e:
+            last = {'ok': False, 'error': str(e)[:140]}
+    return last
+
+
+def _borrow_html_images(url, limit=18):
+    """Last-resort fallback for non-XHS links: pull <img> from the raw HTML."""
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': _borrow_ua(), 'Referer': url})
+        html = urllib.request.urlopen(req, timeout=30).read().decode('utf-8', 'replace')
+    except Exception as e:
+        return {'ok': False, 'error': str(e)[:140]}
+    import re as _re
+    import urllib.parse as _up
+    cands = _re.findall(r'<img[^>]+?(?:data-src|data-original|src)=["\']([^"\']+)["\']', html, _re.I)
+    cands += _re.findall(r'content=["\'](https?://[^"\']+\.(?:jpg|jpeg|png|webp))["\']', html, _re.I)
+    out = []
+    for c in cands:
+        u = _up.urljoin(url, c.strip())
+        if not u.startswith('http'):
+            continue
+        lu = u.lower()
+        if any(x in lu for x in ('icon', 'logo', 'avatar', 'sprite', 'spacer', '/blank', '1x1')):
+            continue
+        if u not in out:
+            out.append(u)
+    tit = ''
+    m = _re.search(r'<title[^>]*>(.*?)</title>', html, _re.S | _re.I)
+    if m:
+        tit = _re.sub(r'\s+', ' ', m.group(1)).strip()
+    return {'ok': bool(out), 'images': out[:limit], 'title': tit, 'desc': '', 'author': '',
+            'via': 'html', 'error': '' if out else 'no img tag found'}
+
+
+def _borrow_collect(url):
+    """Resolve every image of the target link: signed API -> logged-in browser -> raw HTML."""
+    if not url:
+        return {'ok': False, 'error': _bmsg('noUrl', 'missing url')}
+    errs = []
+    if ('xiaohongshu.com' in url) or ('xhslink.com' in url):
+        try:
+            api = xhs_api_note(url)
+        except Exception as e:
+            api = {'ok': False, 'error': str(e)[:100]}
+        if api.get('ok') and (api.get('images') or []):
+            return {'ok': True, 'images': api['images'][:28], 'title': (api.get('title') or '').strip(),
+                    'desc': api.get('desc') or '', 'author': '', 'via': 'api', 'error': ''}
+        errs.append('api: ' + str(api.get('error') or '')[:70])
+        b = _borrow_browser_images(url)
+        if b.get('ok'):
+            return {'ok': True, 'images': (b.get('images') or [])[:28],
+                    'title': (b.get('title') or '').strip(), 'desc': b.get('desc') or '',
+                    'author': b.get('author') or '', 'via': b.get('via') or 'browser', 'error': ''}
+        errs.append('browser: ' + str(b.get('error') or '')[:70])
+    g = _borrow_html_images(url)
+    if g.get('ok'):
+        return {'ok': True, 'images': g['images'], 'title': (g.get('title') or '').strip(),
+                'desc': '', 'author': '', 'via': 'html', 'error': ''}
+    errs.append('html: ' + str(g.get('error') or '')[:70])
+    return {'ok': False, 'error': _bmsg('noImages', 'no image found') + ' (' + ' / '.join(errs) + ')'}
+
+
+def _borrow_dl(url, folder, idx):
+    ref = 'https://www.xiaohongshu.com/' if ('xhscdn' in url or 'xiaohongshu' in url) else url
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': _borrow_ua(), 'Referer': ref})
+        data = urllib.request.urlopen(req, timeout=90).read()
+    except Exception:
+        return ''
+    if len(data) < 3000:
+        return ''
+    ext = '.jpg'
+    if data[:4] == b'RIFF':
+        ext = '.webp'
+    elif data[:4] == b'\x89PNG':
+        ext = '.png'
+    elif data[:6] in (b'GIF87a', b'GIF89a'):
+        ext = '.gif'
+    try:
+        if not os.path.isdir(folder):
+            os.makedirs(folder)
+        fp = os.path.join(folder, '%02d%s' % (idx, ext))
+        with open(fp, 'wb') as f:
+            f.write(data)
+        return fp
+    except Exception:
+        return ''
+
+
+def _borrow_thumb(fp, px=360):
+    try:
+        from PIL import Image
+        im = Image.open(fp).convert('RGB')
+        im.thumbnail((px, px))
+        buf = io.BytesIO()
+        im.save(buf, 'JPEG', quality=74)
+        return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')
+    except Exception:
+        return ''
+
+
+BORROW_VISION_IDS = ('kimi-k3.1-pro', 'mimo-v2.6-pro', 'kimi-k2.8-preview',
+                     'minimax-m3.1-flash', 'hy4flash')
+
+
+def _borrow_vision(prompt, image_path, maxtok=2000):
+    """OCR with a non-thinking vision model first.
+
+    hy4flash / hy4std are reasoning models: with a 1500-token budget the whole
+    completion is eaten by reasoning_content and `content` comes back empty.
+    Kimi / mimo answer directly and keep {{placeholders}} verbatim.
+    """
+    if not prompt or not os.path.isfile(image_path):
+        return ''
+    send, tmp = image_path, ''
+    try:
+        from PIL import Image
+        im = Image.open(image_path).convert('RGB')
+        im.thumbnail((1000, 1000))
+        t = tempfile.NamedTemporaryFile(suffix='.jpg', delete=False)
+        tmp = t.name
+        t.close()
+        im.save(tmp, quality=82)
+        send = tmp
+    except Exception:
+        pass
+    try:
+        with open(send, 'rb') as f:
+            b64 = base64.b64encode(f.read()).decode('ascii')
+    except Exception:
+        return ''
+    finally:
+        if tmp:
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
+    try:
+        with io.open(CFG['gzh']['modelsFile'], encoding='utf-8') as f:
+            models = json.load(f)
+    except Exception:
+        models = []
+    by_id = {x.get('id'): x for x in models}
+    tries = [by_id[i] for i in BORROW_VISION_IDS if i in by_id]
+    if not tries:
+        tries = [x for x in models if x.get('supportsImages')][:3]
+    for m in tries:
+        payload = {'model': m.get('id'), 'messages': [{'role': 'user', 'content': [
+            {'type': 'text', 'text': prompt},
+            {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + b64, 'detail': 'high'}}]}],
+            'max_tokens': maxtok, 'stream': False}
+        try:
+            req = urllib.request.Request(
+                m['url'], data=json.dumps(payload).encode('utf-8'),
+                headers={'Content-Type': 'application/json',
+                         'Authorization': 'Bearer ' + str(m.get('apiKey', ''))})
+            j = json.loads(urllib.request.urlopen(req, timeout=240).read().decode('utf-8', 'replace'))
+            txt = (j['choices'][0]['message'].get('content') or '').strip()
+            if len(txt) >= 2:
+                return txt
+        except Exception:
+            continue
+    return ''
+
+
+def _borrow_ocr(fp):
+    p = _borrow_cfg().get('ocrPrompt') or ''
+    if not p:
+        return ''
+    return (_borrow_vision(p, fp, maxtok=2200) or '').strip()
+
+
+def _borrow_strip_markup(t):
+    """Remove page markers / title hints the model may echo back into its answer."""
+    import re as _re
+    s = t or ''
+    s = _re.sub(r'\[note title\][^\n]*', '', s)
+    s = _re.sub(r'\[p\d+\]', '', s)
+    s = _re.sub(r'^[ \t]*-{3,}[ \t]*$', '', s, flags=_re.M)
+    s = _re.sub(r'[ \t]+\n', '\n', s)
+    s = _re.sub(r'\n{3,}', '\n\n', s)
+    return s.strip()
+
+
+def _borrow_merge_lines(t):
+    """Deterministic paragraph fallback: glue hard-wrapped lines, keep numbered lists."""
+    import re as _re
+    if not t:
+        return t
+    list_re = _re.compile(r'^\s*(?:\d+[.、)）]|[①-⑳]|[-•·*])\s*')
+    end_re = _re.compile(r'[。！？!?；;：:…」』）)]$')
+    out = []
+    for line in [x.strip() for x in t.split('\n')]:
+        if not line:
+            if out and out[-1] != '':
+                out.append('')
+            continue
+        prev = out[-1] if out else ''
+        if (prev and prev != '' and not list_re.match(line) and not list_re.match(prev)
+                and not end_re.search(prev)):
+            out[-1] = prev + line
+        else:
+            out.append(line)
+    txt = '\n'.join(out)
+    txt = _re.sub(r'\n{3,}', '\n\n', txt).strip()
+    return txt
+
+
+def _borrow_polish(pages, title):
+    """Ask the text model to fix typos/punctuation/wording only, then merge into paragraphs."""
+    cfg = _borrow_cfg()
+    tpl = cfg.get('polishPrompt') or ''
+    mark = _bmsg('noTextMark', 'no text')
+    blocks = []
+    for p in pages:
+        raw = (p.get('raw') or '').strip()
+        if raw and raw != mark:
+            blocks.append(raw)
+    ocr = '\n---\n'.join(blocks)
+    if not tpl:
+        return _borrow_merge_lines(ocr), [], []
+    prompt = tpl.replace('{N}', str(len(blocks))).replace('{OCR}', ocr)
+    if title:
+        prompt += '\n\n' + _bmsg('titleHint', '').replace('{T}', str(title))
+    try:
+        out = call_llm(prompt, maxtok=3200, temperature=0.2)
+    except Exception as e:
+        return _borrow_merge_lines(ocr), [], ['polish failed: ' + str(e)[:120]]
+    txt, fixes, dropped = '', [], []
+    try:
+        j = _json_loose(out)
+        txt = str(j.get('text') or '').strip()
+        if isinstance(j.get('fixes'), list):
+            fixes = j['fixes']
+        if isinstance(j.get('dropped'), list):
+            dropped = j['dropped']
+    except Exception:
+        txt = (out or '').strip()
+    txt = _borrow_strip_markup(txt)
+    if not txt:
+        txt = _borrow_merge_lines(ocr)
+    return txt, fixes[:12], dropped[:6]
+
+
+def _borrow_worker(job_id, req):
+    job = BORROW_JOBS.get(job_id) or {}
+    mark = _bmsg('noTextMark', 'no text')
+
+    def upd(**kw):
+        job.update(kw)
+        BORROW_JOBS[job_id] = job
+
+    t0 = time.time()
+    try:
+        url = str(req.get('url') or '').strip()
+        upd(stage=_bmsg('stageFind', 'opening link'), progress=5)
+        got = _borrow_collect(url)
+        if not got.get('ok'):
+            raise RuntimeError(got.get('error') or _bmsg('noImages', 'no image'))
+        imgs = [u for u in (got.get('images') or []) if str(u).startswith('http')][:18]
+        if not imgs:
+            raise RuntimeError(_bmsg('noImages', 'no image'))
+        folder = os.path.join(BORROW_DIR, job_id)
+        n = len(imgs)
+        upd(title=got.get('title') or '', author=got.get('author') or '',
+            desc=got.get('desc') or '', via=got.get('via') or '', total=n)
+        pages, files = [], []
+        for i, u in enumerate(imgs):
+            if time.time() - t0 > 900:
+                raise RuntimeError('timeout after 900s')
+            i0 = i + 1
+            upd(stage=_bmsg('stageDownload', 'downloading').replace('{i}', str(i0)).replace('{n}', str(n)),
+                progress=8 + int(66.0 * i / n))
+            fp = _borrow_dl(u, folder, i0)
+            files.append(fp or '')
+            raw = ''
+            if fp:
+                upd(stage=_bmsg('stageOcr', 'reading').replace('{i}', str(i0)).replace('{n}', str(n)),
+                    progress=10 + int(70.0 * i / n))
+                try:
+                    raw = _borrow_ocr(fp)
+                except Exception:
+                    raw = ''
+            pages.append({'i': i0, 'img': '/api/borrow/img?job=%s&i=%d' % (job_id, i0),
+                          'thumb': _borrow_thumb(fp) if fp else '', 'raw': raw, 'ok': bool(fp)})
+            upd(pages=list(pages), files=list(files))
+        readable = [p for p in pages if (p.get('raw') or '').strip() and p['raw'].strip() != mark]
+        if not readable:
+            raise RuntimeError(_bmsg('noText', 'no text found'))
+        upd(stage=_bmsg('stagePolish', 'proofreading'), progress=88)
+        text, fixes, dropped = _borrow_polish(readable, got.get('title') or '')
+        raw_all = '\n\n'.join('[p%d]\n%s' % (p['i'], p['raw']) for p in readable)
+        upd(status='done', progress=100, stage=_bmsg('stageDone', 'done'),
+            text=text, fixes=fixes, dropped=dropped, raw=raw_all,
+            stats={'images': n, 'pages': len(readable),
+                   'ocrChars': sum(len(p['raw']) for p in readable),
+                   'chars': len(text), 'seconds': round(time.time() - t0, 1)})
+    except Exception as e:
+        upd(status='failed', error=str(e)[:260], progress=100)
+
+
+def borrow_album_start(req):
+    url = str((req or {}).get('url') or '').strip()
+    if not url:
+        return {'ok': False, 'error': _bmsg('noUrl', 'missing url')}
+    for k, v in list(BORROW_JOBS.items()):
+        if v.get('url') == url and v.get('status') == 'running' and (time.time() - (v.get('at') or 0)) < 900:
+            return {'ok': True, 'jobId': k, 'status': 'running', 'reused': True}
+    if len(BORROW_JOBS) > 20:
+        for k in sorted(BORROW_JOBS.keys(), key=lambda x: BORROW_JOBS[x].get('at') or 0)[:10]:
+            BORROW_JOBS.pop(k, None)
+    # Downloaded pages pile up fast (18 images per note); keep a week of them only.
+    try:
+        now = time.time()
+        if os.path.isdir(BORROW_DIR):
+            for name in os.listdir(BORROW_DIR):
+                d = os.path.join(BORROW_DIR, name)
+                if os.path.isdir(d) and now - os.path.getmtime(d) > 7 * 86400:
+                    import shutil as _sh
+                    _sh.rmtree(d, ignore_errors=True)
+    except Exception:
+        pass
+    job_id = 'br%x' % int(time.time() * 1000)
+    BORROW_JOBS[job_id] = {'id': job_id, 'url': url, 'title': (req or {}).get('title') or '',
+                           'status': 'running', 'stage': '', 'progress': 1, 'at': time.time(),
+                           'pages': [], 'text': '', 'error': '', 'files': []}
+    threading.Thread(target=_borrow_worker, args=(job_id, dict(req or {})), daemon=True).start()
+    return {'ok': True, 'jobId': job_id, 'status': 'running'}
+
+
+def borrow_album_status(job_id):
+    j = BORROW_JOBS.get(job_id)
+    if not j:
+        return {'ok': False, 'error': _bmsg('jobLost', 'job expired')}
+    d = {k: v for k, v in j.items() if k != 'files'}
+    d['ok'] = True
+    d['jobId'] = job_id
+    return d
+
+
 COVER_DIR = os.path.join(BASE, 'data', 'covers')
 
 
@@ -1816,7 +2210,7 @@ def local_start(req):
     return {'ok': True, 'jobId': job_id, 'status': 'running'}
 
 
-YXER_DIR = r'./engine/yxer-multi'
+YXER_DIR = os.path.join(BASE, 'engine', 'yxer-multi')
 
 
 def _xhs_accounts():
@@ -5890,6 +6284,43 @@ class H(BaseHTTPRequestHandler):
             topics = sorted({x.get('topic') for x in (d.get('items') or []) if x.get('topic')})
             return self._json({'items': items, 'stats': stats, 'topics': topics,
                                'updatedAt': d.get('updatedAt'), 'count': len(items)})
+        if path == '/api/topic/borrow/job':
+            qs = urllib.parse.urlparse(self.path).query
+            q = urllib.parse.parse_qs(qs)
+            return self._json(borrow_album_status((q.get('job') or [''])[0]))
+        if path == '/api/borrow/img':
+            qs = urllib.parse.urlparse(self.path).query
+            q = urllib.parse.parse_qs(qs)
+            jid = (q.get('job') or [''])[0]
+            try:
+                idx = int((q.get('i') or ['0'])[0])
+            except Exception:
+                idx = 0
+            job = BORROW_JOBS.get(jid) or {}
+            files = job.get('files') or []
+            if not (1 <= idx <= len(files)) or not files[idx - 1]:
+                return self._json({'error': 'not found'}, 404)
+            fp = files[idx - 1]
+            try:
+                with open(fp, 'rb') as f:
+                    dd = f.read()
+            except Exception:
+                return self._json({'error': 'read failed'}, 404)
+            head = dd[:16].lower()
+            ct = 'image/jpeg'
+            if head[:4] == b'riff':
+                ct = 'image/webp'
+            elif head[:4] == b'\x89png':
+                ct = 'image/png'
+            elif head[:6] in (b'gif87a', b'gif89a'):
+                ct = 'image/gif'
+            self.send_response(200)
+            self.send_header('Content-Type', ct)
+            self.send_header('Cache-Control', 'public, max-age=604800')
+            self.send_header('Content-Length', str(len(dd)))
+            self.end_headers()
+            self.wfile.write(dd)
+            return
         if path == '/api/img':
             qs = urllib.parse.urlparse(self.path).query
             q = urllib.parse.parse_qs(qs)
@@ -6255,6 +6686,14 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 return self._json({'ok': False, 'error': str(e)[:200]}, 500)
 
+        if path == '/api/topic/borrow/album':
+            try:
+                n = int(self.headers.get('Content-Length') or 0)
+                req = json.loads(self.rfile.read(n).decode('utf-8', 'replace') or '{}') if n else {}
+            except Exception as e:
+                return self._json({'ok': False, 'error': 'bad body: ' + str(e)[:120]}, 400)
+            return self._json(borrow_album_start(req))
+
         if path.startswith('/api/hub/'):
             try:
                 n = int(self.headers.get('Content-Length') or 0)
@@ -6505,8 +6944,8 @@ def env_report():
     ft = str((CFG.get('feishu') or {}).get('baseToken') or '')
     feishu_ok = bool(ft) and not ft.startswith('YOUR_') and os.path.isdir(CLI_DIR or '')
     lines.append(mark(feishu_ok,
-                      '飞书多维表已配置（选题灵感 / 一键借鉴可用）',
-                      '飞书多维表未配置 → 选题灵感、一键借鉴取不到数据（其余功能正常）'))
+                      '飞书多维表已配置（选题灵感可用；借鉴按链接取图，不依赖飞书）',
+                      '飞书多维表未配置 → 选题灵感取不到数据（其余功能正常；借鉴按链接取图）'))
     # 套图渲染
     card_ok = any(os.path.isfile(os.path.join(d, 'skills', 'xiaohongshu-carousel',
                                               'scripts', 'generate.py'))
