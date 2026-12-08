@@ -39,14 +39,13 @@ python --version
 
 ## 第 1 步：下载
 
-打开仓库地址（两个地址内容一致，国内用 Gitee 更快）：
+打开仓库地址：
 
 ```
-Gitee   https://gitee.com/suqingliang/newmedia-workbench
 GitHub  https://github.com/suqingliang01/newmedia-workbench
 ```
 
-点绿色的 **`Code`**（Gitee 上是 **`克隆/下载`**）按钮 → **`Download ZIP`**。
+点绿色的 **`Code`** 按钮 → **`Download ZIP`**。
 
 > 也可以在 Releases 页面下载附件 zip，内容一样。
 

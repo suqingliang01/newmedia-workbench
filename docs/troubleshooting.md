@@ -356,7 +356,7 @@ python server.py
 我在 Windows 上运行一个本地 Python 项目「新媒体内容工作台」时报错，请帮我定位并给出可以直接执行的命令。
 
 项目信息：
-- 项目地址：https://gitee.com/suqingliang/newmedia-workbench （GitHub 镜像：https://github.com/suqingliang01/newmedia-workbench）
+- 项目地址：https://github.com/suqingliang01/newmedia-workbench
 - 启动命令：python server.py
 - Python 版本：[运行 python --version 的结果]
 - 系统：[Windows 11 / macOS 14 / Ubuntu 22.04]
@@ -389,5 +389,4 @@ python server.py
 2. 完整 Traceback
 3. 你的系统和 Python 版本
 
-https://gitee.com/suqingliang/newmedia-workbench/issues
-（GitHub 也可以：https://github.com/suqingliang01/newmedia-workbench/issues ）
+https://github.com/suqingliang01/newmedia-workbench/issues
