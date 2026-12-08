@@ -3,7 +3,8 @@
 Serves index.html and /api/topics (xhs from Feishu via lark-cli, gzh via local LLM pool).
 All user-facing Chinese text lives in config.json, so this file stays pure ASCII.
 """
-import json, os, sys, subprocess, tempfile, time, datetime, io, shutil, glob, re, hashlib, base64, mimetypes
+import json, os, sys, subprocess, tempfile, time, datetime, io, shutil, glob, re, hashlib, base64, mimetypes, socket
+import threading
 import html as htmlmod
 from html.parser import HTMLParser
 import urllib.request
@@ -61,6 +62,69 @@ def log(msg):
             f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + str(msg) + '\n')
     except Exception:
         pass
+
+
+def _child_python():
+    """Interpreter to use for helper scripts.
+
+    The service is often started with pythonw.exe (no console). A pythonw child can die
+    during interpreter init without writing anything at all, so helper scripts always run
+    on the console-capable python.exe that sits next to it.
+    """
+    exe = sys.executable or 'python'
+    if exe.lower().endswith('pythonw.exe'):
+        alt = os.path.join(os.path.dirname(exe), 'python.exe')
+        if os.path.isfile(alt):
+            return alt
+    return exe
+
+
+def _node_exe():
+    """Absolute path of node.
+
+    Scheduled-task launches do not always have node on PATH; prefer the bundled runtime
+    (NODE_DIR) and only then fall back to whatever PATH resolves to.
+    """
+    if NODE_DIR:
+        exe = os.path.join(NODE_DIR, 'node.exe')
+        if os.path.isfile(exe):
+            return exe
+    return shutil.which('node') or 'node'
+
+
+def _run_once(cmd, cwd, timeout, env, input_bytes):
+    kw = {}
+    if os.name == 'nt':
+        kw['creationflags'] = 0x08000000   # CREATE_NO_WINDOW: never flash a console
+    r = subprocess.run(cmd, cwd=cwd, input=input_bytes,
+                       stdin=(None if input_bytes is not None else subprocess.DEVNULL),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=timeout, env=env, **kw)
+    return (r.returncode, (r.stdout or b''), (r.stderr or b''))
+
+
+def run_child(cmd, cwd=None, timeout=180, env=None, input_bytes=None):
+    """Run a helper script and capture its output.
+
+    Windows occasionally refuses a spawn: the child exits non-zero with completely empty
+    stdout/stderr, which used to surface as a bare failure with no reason. A silent
+    non-zero exit is retried twice before it is reported.
+    """
+    e = dict(os.environ if env is None else env)
+    e['PYTHONIOENCODING'] = 'utf-8'
+    e['PYTHONUTF8'] = '1'
+    e['PYTHONUNBUFFERED'] = '1'
+    for k in ('PYTHONHOME', 'PYTHONPATH'):
+        e.pop(k, None)
+    rc, ob, eb = 0, b'', b''
+    for attempt in range(3):
+        rc, ob, eb = _run_once(cmd, cwd, timeout, e, input_bytes)
+        if rc == 0 or ob or eb or input_bytes is not None:
+            return rc, ob, eb
+        log('[WARN] child silent rc=%s attempt=%d cmd=%s' % (
+            rc, attempt + 1, ' '.join(cmd)[:160]))
+        time.sleep(0.25 * (attempt + 1))
+    return rc, ob, eb
 
 
 
@@ -199,32 +263,74 @@ def child_env():
     return env
 
 
+_LARK_LOCKS = {}
+_LARK_GUARD = threading.Lock()
+
+
+def _lark_lock(bt, tb, offset):
+    """One lock per (base, table, page): concurrent callers must not share a dump file."""
+    key = '%s|%s|%d' % (bt, tb, offset)
+    with _LARK_GUARD:
+        lk = _LARK_LOCKS.get(key)
+        if lk is None:
+            lk = threading.Lock()
+            _LARK_LOCKS[key] = lk
+        return lk
+
+
 def run_lark(offset, out_path, base=None, table=None):
+    """Dump one page of a Feishu table through lark-cli and return the parsed rows.
+
+    Callers used to share one temp path per table, so a second refresh deleted the first
+    dump while lark-cli was still writing it: the process exited 5 with empty stdout and
+    the page showed 502 until the next refresh won the race. Serialise per page, write to
+    a run-unique file, then swap it in as the canonical dump (topic_borrow globs for it).
+    """
     cli = find_lark()
     if not cli:
         raise RuntimeError('lark-cli not found (CLI_DIR=%s)' % CLI_DIR)
     fs = CFG['feishu']
     bt = base or fs['baseToken']
     tb = table or fs['tableId']
-    cmd = ('"%s" base +record-list --base-token %s --table-id %s --offset %d '
-           '--limit %d --format ndjson --output "%s" --overwrite --as user' % (
-               cli, bt, tb, offset, int(fs.get('pageSize', 2000)), out_path))
-    # never fall back to a stale dump: a leftover file from an earlier run would
-    # be read as if it were fresh data (this silently served 11-17 rows on 11-19).
-    # lark-cli writes <name>.ndjson plus <name>.manifest.json and refuses to run
-    # when either exists ("output file already exists"); stale copies therefore
-    # froze the feed on 11-17 until --overwrite was added here.
-    for stale in (out_path, os.path.splitext(out_path)[0] + '.manifest.json'):
-        if os.path.isfile(stale):
-            try:
-                os.remove(stale)
-            except Exception as e:
-                log('[WARN] cannot remove stale dump %s: %s' % (stale, str(e)[:80]))
-    r = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       timeout=120, env=child_env())
-    if not os.path.isfile(out_path):
-        tail = (r.stderr or b'').decode('utf-8', 'replace')[-300:]
-        raise RuntimeError('lark-cli produced no output at offset %d; stderr=%s' % (offset, tail))
+    limit = int(fs.get('pageSize', 2000))
+    stem = os.path.splitext(out_path)[0]
+    err = ''
+
+    with _lark_lock(bt, tb, offset):
+        for attempt in (0, 1):
+            run_path = '%s.%d%d.ndjson' % (stem, int(time.time() * 1000) % 1000000, attempt)
+            run_manifest = os.path.splitext(run_path)[0] + '.manifest.json'
+            cmd = ('"%s" base +record-list --base-token %s --table-id %s --offset %d '
+                   '--limit %d --format ndjson --output "%s" --overwrite --as user' % (
+                       cli, bt, tb, offset, limit, run_path))
+            r = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=120, env=child_env())
+            if os.path.isfile(run_path):
+                if not os.path.isfile(out_path):
+                    try:
+                        os.remove(out_path)
+                    except Exception:
+                        pass
+                try:
+                    os.replace(run_path, out_path)
+                except Exception:
+                    pass
+                for leftover in (run_manifest, run_path):
+                    try:
+                        if os.path.isfile(leftover):
+                            os.remove(leftover)
+                    except Exception:
+                        pass
+                break
+            err = 'rc=%s stdout=%s stderr=%s' % (
+                r.returncode,
+                (r.stdout or b'').decode('utf-8', 'replace')[:200].replace('\n', ' '),
+                (r.stderr or b'').decode('utf-8', 'replace')[-200:].replace('\n', ' '))
+            time.sleep(0.6)
+        else:
+            log('[WARN] lark-cli failed table=%s offset=%d %s out=%s' % (tb, offset, err, out_path))
+            raise RuntimeError('lark-cli produced no output at offset %d; %s' % (offset, err))
+
     rows = []
     with io.open(out_path, encoding='utf-8', errors='replace') as f:
         for line in f:
@@ -397,7 +503,7 @@ def _maybe_rebuild_index(max_age=6 * 3600):
     try:
         script = os.path.join(BASE, 'scripts', 'build_search_index.py')
         if os.path.isfile(script):
-            subprocess.run([sys.executable, script, '--quiet'], timeout=180,
+            subprocess.run([_child_python(), script, '--quiet'], timeout=180,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             log('search index rebuilt')
     except Exception as e:
@@ -426,16 +532,16 @@ def build_cover(req):
             os.remove(dst)
         except Exception:
             pass
-    cmd = [sys.executable, script, '--title', title, '--sub', sub,
+    cmd = [_child_python(), script, '--title', title, '--sub', sub,
            '--template', tpl, '--out', os.path.dirname(dst)]
-    env = dict(os.environ)
-    env['PYTHONIOENCODING'] = 'utf-8'
-    env['PYTHONUTF8'] = '1'
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       timeout=120, env=env)
-    if r.returncode != 0:
-        raise RuntimeError((r.stderr or b'').decode('utf-8', 'replace')[-200:])
-    made = (r.stdout or b'').decode('utf-8', 'replace').strip().splitlines()
+    rc, ob, eb = run_child(cmd, timeout=120)
+    if rc != 0:
+        log('[WARN] cover rc=%s cmd=%s out=%s err=%s' % (
+            rc, ' '.join(cmd)[-200:],
+            ob.decode('utf-8', 'replace')[-300:].replace('\n', ' '),
+            eb.decode('utf-8', 'replace')[-400:].replace('\n', ' ')))
+        raise RuntimeError(eb.decode('utf-8', 'replace')[-200:] or ('cover rc=%s' % rc))
+    made = ob.decode('utf-8', 'replace').strip().splitlines()
     if not made or not os.path.isfile(made[-1].strip()):
         raise RuntimeError(u'\u751f\u6210\u5931\u8d25')
     src = made[-1].strip()
@@ -464,16 +570,14 @@ def build_ai_cover(req):
     seed = hashlib.md5((acct + '|' + title + '|' + sub + '|' + scene + '|' + str(attempt)).encode('utf-8')).hexdigest()[:12]
     dst = os.path.join(outd, 'ai_%s_%s_%d.png' % (acct.lower(), seed, attempt))
     if not os.path.isfile(dst):
-        cmd = [sys.executable, script, '--title', title, '--sub', sub,
+        cmd = [_child_python(), script, '--title', title, '--sub', sub,
                '--acct', acct, '--scene', scene, '--attempt', str(attempt), '--out', outd]
-        env = dict(os.environ)
-        env['PYTHONIOENCODING'] = 'utf-8'
-        env['PYTHONUTF8'] = '1'
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           timeout=300, env=env)
-        if r.returncode != 0:
-            raise RuntimeError((r.stderr or b'').decode('utf-8', 'replace')[-300:])
-        made = (r.stdout or b'').decode('utf-8', 'replace').strip().splitlines()
+        rc, ob, eb = run_child(cmd, timeout=300)
+        if rc != 0:
+            log('[WARN] ai cover rc=%s err=%s' % (
+                rc, eb.decode('utf-8', 'replace')[-300:].replace('\n', ' ')))
+            raise RuntimeError(eb.decode('utf-8', 'replace')[-300:] or ('ai cover rc=%s' % rc))
+        made = ob.decode('utf-8', 'replace').strip().splitlines()
         src = made[-1].strip() if made else ''
         if not src or not os.path.isfile(src):
             raise RuntimeError(u'AI \u751f\u6210\u5931\u8d25')
@@ -808,7 +912,7 @@ def _borrow_browser_images(url):
     last = {'ok': False, 'error': 'not tried'}
     for a in accs[:2]:
         try:
-            r = subprocess.run(['node', script, a.get('id'), url], cwd=YXER_DIR,
+            r = subprocess.run([_node_exe(), script, a.get('id'), url], cwd=YXER_DIR,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=240,
                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             lines = [x for x in (r.stdout or b'').decode('utf-8', 'replace').splitlines()
@@ -2771,7 +2875,7 @@ def _logged_fetch(url, account_id=None, visible=False, wait_verify=0, timeout=30
         if not cands:
             return {'ok': False, 'error': '本机没有可用的小红书登录账号'}
         acc = cands[0]['id']
-    cmd = ['node', script, acc, url]
+    cmd = [_node_exe(), script, acc, url]
     if visible:
         cmd.append('--visible')
     if wait_verify:
@@ -2880,7 +2984,7 @@ def _chrome_worker(job_id, url):
         if not os.path.isfile(script):
             r = {'ok': False, 'error': 'chrome 抓取脚本缺失'}
         else:
-            pr = subprocess.run(['node', script, url], cwd=YXER_DIR, stdout=subprocess.PIPE,
+            pr = subprocess.run([_node_exe(), script, url], cwd=YXER_DIR, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=420,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             lines = [x for x in (pr.stdout or b'').decode('utf-8', 'replace').splitlines()
@@ -2939,7 +3043,7 @@ def _manual_worker(job_id, url, wait_sec):
         if not os.path.isfile(script):
             r = {'ok': False, 'error': '手动登录脚本缺失'}
         else:
-            pr = subprocess.Popen(['node', script, url, str(wait_sec)], cwd=YXER_DIR,
+            pr = subprocess.Popen([_node_exe(), script, url, str(wait_sec)], cwd=YXER_DIR,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding='utf-8', errors='replace',
                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -3428,12 +3532,23 @@ def xhs_borrow():
     try:
         d = {'ok': False, 'reason': '无输出'}
         for br in ('chrome', 'edge'):
-            pr = subprocess.run(['node', script, br], cwd=YXER_DIR, stdout=subprocess.PIPE,
+            pr = subprocess.run([_node_exe(), script, br], cwd=YXER_DIR, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, timeout=180,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-            lines = [x for x in (pr.stdout or b'').decode('utf-8', 'replace').splitlines()
-                     if x.strip().startswith('{')]
-            got = json.loads(lines[-1]) if lines else {}
+            out = (pr.stdout or b'').decode('utf-8', 'replace')
+            err = (pr.stderr or b'').decode('utf-8', 'replace')
+            lines = [x for x in out.splitlines() if x.strip().startswith('{')]
+            got = {}
+            if lines:
+                try:
+                    got = json.loads(lines[-1])
+                except Exception:
+                    got = {}
+            if not got:
+                # node missing on PATH or the script crashed: report the real reason
+                # instead of a useless 'no output'
+                tail = (err.strip().splitlines() or ['无输出'])[-1][:160]
+                got = {'ok': False, 'reason': tail, 'nodeRc': pr.returncode}
             if got.get('ok') and got.get('hasSession'):
                 d = got
                 d['browser'] = br
@@ -3441,8 +3556,9 @@ def xhs_borrow():
             if got.get('ok') and not d.get('ok'):
                 d = got
                 d['browser'] = br
-            elif not d.get('reason'):
+            elif not d.get('ok') and got.get('reason') and d.get('reason') in ('', '无输出'):
                 d = got
+                d['browser'] = br
         if d.get('ok'):
             log('[AI] 借用 Chrome 登录态成功：%s 条 cookie' % d.get('count'))
         if d.get('cookie'):
@@ -3867,18 +3983,17 @@ def render_cards(cid, data, theme):
     if not script or not os.path.isfile(script):
         raise RuntimeError('套图渲染脚本未安装（skills/xiaohongshu-carousel）。'
                            '装上后可一键出图；不装也能用「复制文案」手动排。当前查找路径：%s' % script)
-    py = c.get('python') or sys.executable
+    py = c.get('python') or _child_python()
     cmd = [py, script, '--input', jp, '--out', outd, '--theme', theme,
            '--scale', str(c.get('scale', 2))]
     if c.get('noVerify', True):
         cmd.append('--no-verify')
-    env = dict(os.environ)
-    env['PYTHONIOENCODING'] = 'utf-8'
-    env['PYTHONUTF8'] = '1'
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, env=env)
-    if r.returncode != 0:
-        msg = (r.stderr or r.stdout or b'').decode('utf-8', 'replace')
-        raise RuntimeError('render failed: ' + msg[-300:])
+    rc, ob, eb = run_child(cmd, timeout=300)
+    if rc != 0:
+        msg = (eb or ob).decode('utf-8', 'replace')
+        log('[WARN] cards render rc=%s py=%s out=%s err=%s' % (
+            rc, py, outd, msg[-200:].replace('\n', ' ')))
+        raise RuntimeError('render failed: ' + (msg[-300:] or ('rc=%s' % rc)))
     files = [f for f in os.listdir(outd) if f.lower().endswith('.png')]
     files.sort(key=lambda x: (0 if x == 'cover.png' else 1, x))
     imgs = ['/out/cards/%s/%s/%s' % (cid, theme, f) for f in files]
@@ -4207,7 +4322,7 @@ def render_quote_cards(title, text, tag, theme, out_dir):
 
 def _card_py():
     c = CFG.get('cards') or {}
-    return c.get('python') or sys.executable
+    return c.get('python') or _child_python()
 
 
 def measure_pages(cid, data, theme):
@@ -4501,7 +4616,7 @@ def load_promo_scan(max_age=8 * 3600):
     try:
         env = dict(os.environ)
         env['PYTHONIOENCODING'] = 'utf-8'
-        subprocess.run([sys.executable, script], cwd=BASE, env=env, timeout=300,
+        subprocess.run([_child_python(), script], cwd=BASE, env=env, timeout=300,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception as e:
         log('[WARN] promo scan failed: %s' % str(e)[:200])
@@ -5811,7 +5926,7 @@ def _render_pack_html(art, col, imgs):
     script = os.path.join(os.path.dirname(BASE), '_daily', 'render_one.py')
     if not os.path.isfile(script):
         raise RuntimeError('render_one.py not found')
-    proc = subprocess.run([sys.executable, script],
+    proc = subprocess.run([_child_python(), script],
                           input=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
                           capture_output=True, timeout=120)
     out = proc.stdout.decode('utf-8', 'ignore').strip()
@@ -6911,15 +7026,12 @@ class H(BaseHTTPRequestHandler):
                 return
             except Exception as e:
                 log('[WARN] img proxy: %s' % str(e)[:80])
-                # 返回 1x1 透明图而不是 502：外链图床常拦直连，别让浏览器控制台刷错误
-                png = base64.b64decode(
-                    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
-                self.send_response(200)
+                # 404 + 空 body：前端靠 img.onerror 换成占位块，200 透明图会让空框留在页面上
+                self.send_response(404)
                 self.send_header('Content-Type', 'image/png')
-                self.send_header('Cache-Control', 'public, max-age=300')
-                self.send_header('Content-Length', str(len(png)))
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('Content-Length', '0')
                 self.end_headers()
-                self.wfile.write(png)
                 return
         if path == '/api/home/summary':
             return self._json(home_summary())
@@ -7532,8 +7644,29 @@ def env_report():
     log('[startup] feishu=%s cards=%s pub=%s' % (feishu_ok, card_ok, pub_ok))
 
 
+def _port_busy(port):
+    """True when something already listens on the port."""
+    if os.name != 'nt':
+        return False
+    sk = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sk.settimeout(0.5)
+    try:
+        return sk.connect_ex(('127.0.0.1', port)) == 0
+    finally:
+        sk.close()
+
+
 def main():
     log('starting: port=%d cli_dir=%s node_dir=%s' % (PORT, CLI_DIR, NODE_DIR))
+    # HTTPServer sets allow_reuse_address=1 and Windows then lets TWO processes bind
+    # the same port and split requests (half of them hit stale code). Probe first.
+    if _port_busy(PORT):
+        print('')
+        print('  端口 %d 上已经有一个实例在跑，这个窗口直接退出。' % PORT)
+        print('  要用它请打开 http://127.0.0.1:%d/' % PORT)
+        print('')
+        log('port %d already served by another instance, exit' % PORT)
+        return
     try:
         srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     except OSError as e:

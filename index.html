@@ -8672,6 +8672,19 @@ document.addEventListener('DOMContentLoaded', boot);
   else { boot(); }
   window.__homeReload = load;
 })();
+/* 锚点直开/刷新兜底：hash 路由在脚本前段执行时，后置的初始化钩子还没定义，
+   会让「爆款拆解」历史、AI 设置、发布页停在占位文案。这里等 DOM 就绪再补一次。 */
+(function(){
+  var go = function(){
+    var h = (location.hash || '').replace(/^#/, '');
+    if(!h) return;
+    var sec = document.querySelector('[data-sec="' + h + '"]');
+    if(!sec || sec.style.display !== 'none') return;
+    if(typeof window.switchSection === 'function') window.switchSection(h);
+  };
+  if(document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', go); }
+  else { setTimeout(go, 0); }
+})();
 </script>
 
 
