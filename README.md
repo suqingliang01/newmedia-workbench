@@ -1,8 +1,6 @@
 # 新媒体内容工作台
 
-> **两个仓库同步维护，内容完全一致，哪个快用哪个**
-
-> GitHub：https://github.com/suqingliang01/newmedia-workbench
+> **仓库地址：** https://github.com/suqingliang01/newmedia-workbench
 
 > 把「选题 → 写稿排版 → 出图 → 发布 → 数据复盘」这条链路，收进一个跑在自己电脑上的网页。
 
