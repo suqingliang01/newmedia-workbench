@@ -895,30 +895,6 @@ body.nav-home .layout{max-width:none}
   .topic-card>.reason{grid-area:rs;max-width:none!important;font-size:13px;line-height:1.85}
   .topic-card>.meta{grid-area:side;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;align-content:flex-start}
 }
-
-/* 首页新手引导：空数据时出现 */
-.hp-guide{background:linear-gradient(180deg,#f2f8ff,#eef4fd);border:1px solid #d6e4f7;
-  border-left:4px solid #2f6fb5;border-radius:10px;padding:16px 18px;margin-bottom:14px;position:relative}
-.hp-guide h3{margin:0 0 4px;font-size:14.5px;font-weight:700;color:#1d3f66}
-.hp-guide .hp-g-sub{font-size:12px;color:#5b7089;margin-bottom:12px}
-.hp-g-step{display:flex;gap:10px;margin-bottom:11px;align-items:flex-start}
-.hp-g-num{flex:0 0 20px;height:20px;border-radius:50%;background:#2f6fb5;color:#fff;
-  font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px}
-.hp-g-body{flex:1;min-width:0}
-.hp-g-t{font-size:13px;font-weight:600;color:#22384f;margin-bottom:4px}
-.hp-g-d{font-size:12px;color:#5b7089;line-height:1.75}
-.hp-g-code{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #dde7f3;
-  border-radius:7px;padding:7px 10px;margin-top:6px;font-family:Consolas,Monaco,monospace;
-  font-size:12px;color:#1d3f66;overflow:auto}
-.hp-g-code span{flex:1;white-space:pre;min-width:0}
-.hp-g-cp{border:1px solid #c9dbf0;background:#f4f9ff;color:#2f6fb5;border-radius:5px;
-  padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit;flex:0 0 auto}
-.hp-g-cp:hover{background:#e6f1fc}
-.hp-g-more{font-size:11.5px;color:#7d8fa6;line-height:1.9;margin-top:10px;
-  border-top:1px dashed #d6e4f7;padding-top:9px}
-.hp-g-close{position:absolute;right:12px;top:12px;border:0;background:transparent;
-  color:#8ba0b8;font-size:11.5px;cursor:pointer;padding:3px 6px;border-radius:4px}
-.hp-g-close:hover{background:#e3eefa;color:#2f6fb5}
 </style>
 <style id="dashCss">
 #dashApp{--blue:#2f6fb5; --blue-2:#5a8fc9; --blue-3:#7ba7d4; --red:#b3202a; --red-2:#8c1a22; --ink:#1b1d21; --ink-2:#515863; --ink-3:#8a9099; --line:#e8eaee; --bg:#f6f7f9; --card:#ffffff; --radius:6px;}
@@ -1797,6 +1773,7 @@ tbody tr:hover td{background:#F5F9FF !important}
     <button class="nav-item" data-t="publish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>内容发布</button>
     <button class="nav-item" data-t="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>数据看板</button>
     <button class="nav-item" data-t="intel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/><path d="M12 7v4M10 9h4"/></svg>爆款拆解</button>
+    <button class="nav-item" data-t="hot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>今日热榜</button>
     <button class="nav-item" data-t="ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></svg>AI 设置</button>
   </nav>
   <div class="topbar-tools" id="topbarTools">
@@ -1824,14 +1801,19 @@ tbody tr:hover td{background:#F5F9FF !important}
           </div>
         </div>
 
-        <div id="hpGuide" style="display:none"></div>
-
         <div class="v-row1">
-          <div class="v-card v-pkg">
-            <div class="v-hd"><span class="v-tt">今日发布包</span><span class="v-sub" id="hpPkgMeta">—</span><a id="hpPkgOpen" target="_blank" rel="noopener" style="display:none">打开 →</a></div>
-            <div class="v-pkg-cols">
-              <div class="v-pkg-col"><div class="v-pname" id="vNameA">—</div><div id="vPkgA"></div></div>
-              <div class="v-pkg-col"><div class="v-pname" id="vNameB">—</div><div id="vPkgB"></div></div>
+          <div class="v-col-a">
+            <div class="v-card v-pkg">
+              <div class="v-hd"><span class="v-tt">今日发布包</span><span class="v-sub" id="hpPkgMeta">—</span><a id="hpPkgOpen" target="_blank" rel="noopener" style="display:none">打开 →</a></div>
+              <div class="v-pkg-cols">
+                <div class="v-pkg-col"><div class="v-pname" id="vNameA">—</div><div id="vPkgA"></div></div>
+                <div class="v-pkg-col"><div class="v-pname" id="vNameB">—</div><div id="vPkgB"></div></div>
+              </div>
+            </div>
+
+            <div class="v-card v-ins">
+              <div class="v-hd"><span class="v-tt">数据洞察</span><span class="v-sub">自动生成</span></div>
+              <div class="v-ins-list" id="vIns"></div>
             </div>
           </div>
 
@@ -1840,32 +1822,9 @@ tbody tr:hover td{background:#F5F9FF !important}
             <div class="v-big"><div class="v-num" id="vFans">—</div><div class="v-chip" id="vNet">—</div></div>
             <div class="v-chart" id="vSpark"></div>
           </div>
-
-          <div class="v-card v-ins">
-            <div class="v-hd"><span class="v-tt">数据洞察</span><span class="v-sub">自动生成</span></div>
-            <div class="v-ins-list" id="vIns"></div>
-          </div>
         </div>
 
         <div class="v-plats" id="vPlats"></div>
-
-        <div class="v-row3">
-          <div class="v-card v-rec">
-            <div class="v-hd"><span class="v-tt">近 7 天发布</span><span class="v-sub" id="hpRecentMeta">按阅读排序</span></div>
-            <div class="v-rec-grid" id="vRecent"></div>
-          </div>
-          <div class="v-card v-ent">
-            <div class="v-hd"><span class="v-tt">功能入口</span><span class="v-sub">快捷键 1-7</span></div>
-            <div class="v-ent-grid">
-              <div class="v-e" data-go="topics">选题灵感</div>
-              <div class="v-e" data-go="create">内容制作</div>
-              <div class="v-e" data-go="publish">内容发布</div>
-              <div class="v-e" data-go="dash">数据看板</div>
-              <div class="v-e red" data-go="intel">爆款拆解</div>
-              <div class="v-e" data-go="ai">AI 设置</div>
-            </div>
-          </div>
-        </div>
       </div>
     </section>
     <section class="secwrap" data-sec="topics" id="secTopics" style="display:none">
@@ -1988,6 +1947,7 @@ tbody tr:hover td{background:#F5F9FF !important}
         <button class="tab" data-ctab="img">3:4 套图</button>
         <button class="tab" data-ctab="video">视频口播文案</button>
         <button class="tab" data-ctab="rw">文章改写</button>
+        <button class="tab" data-ctab="lay">文章排版</button>
       </div>
 
       <!-- 公众号文章 -->
@@ -1995,8 +1955,8 @@ tbody tr:hover td{background:#F5F9FF !important}
         <div class="form-row">
           <label>账号</label>
           <div class="radio-row" id="mpAcctRow">
-            <div class="opt on" data-v="JXY">教研前线（教育情报）</div>
-            <div class="opt" data-v="AHP">智研圆桌（科研工具）</div>
+            <div class="opt on" data-v="ACC1">示例教育号（教育情报）</div>
+            <div class="opt" data-v="ACC2">示例学术号（科研工具）</div>
           </div>
         </div>
         <div class="form-row" id="mpColRow">
@@ -2058,7 +2018,7 @@ tbody tr:hover td{background:#F5F9FF !important}
         <div id="videoResult"></div>
       </div>
 
-<!-- 文章改写：粘贴公众号原文 → 去重改写 → 排版成可直接粘贴的 HTML -->
+      <!-- 文章改写：粘贴公众号原文 → 去重改写 → 排版成可直接粘贴的 HTML -->
       <div id="rwPanel" style="display:none">
         <div class="form-row">
           <label>原文（两种都行：直接粘公众号文章链接；或者在文章页 Ctrl+A → Ctrl+C 整篇粘进来）</label>
@@ -2094,8 +2054,8 @@ tbody tr:hover td{background:#F5F9FF !important}
             <button class="btn btn-ghost btn-sm" id="rwDownload">下载 .html</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-            <button class="btn btn-blue btn-sm" id="rwSyncJXY">同步到教育学苑</button>
-            <button class="btn btn-blue btn-sm" id="rwSyncAHP">同步到 AI学术圆桌派</button>
+            <button class="btn btn-blue btn-sm" id="rwSyncACC1">同步到示例教育号</button>
+            <button class="btn btn-blue btn-sm" id="rwSyncACC2">同步到 示例学术号</button>
             <span style="font-size:12px;color:var(--sub);line-height:28px">同步＝直接存进该账号公众号草稿箱（不群发）</span>
           </div>
           <div id="rwMsg" style="font-size:12px;color:var(--sub);margin-bottom:8px"></div>
@@ -2105,13 +2065,60 @@ tbody tr:hover td{background:#F5F9FF !important}
         </div>
       </div>
 
+      <!-- 文章排版：粘公众号原文 → 只排版不改写 → 得到可直接粘贴的 HTML -->
+      <div id="layPanel" style="display:none">
+        <div class="form-row">
+          <label>原文（两种都行：直接粘公众号文章链接；或者在文章页 Ctrl+A → Ctrl+C 整篇粘进来）</label>
+          <textarea id="laySrc" style="min-height:220px" placeholder="① 直接粘链接：https://mp.weixin.qq.com/s/xxxxxx —— 程序自己去抓正文和配图，最稳；② 或者把整篇文章复制粘贴进来（从文章页 Ctrl+A/Ctrl+C，图片会一起识别）。排版不改字：原文逐字保留，图片留在原来的位置。"></textarea>
+        </div>
+        <div class="form-row">
+          <label>配色（整篇只用一套）</label>
+          <div class="radio-row" id="layPalRow">
+            <div class="opt on" data-v="blue">亮蓝</div>
+            <div class="opt" data-v="orange">琥珀橙</div>
+            <div class="opt" data-v="violet">紫藤</div>
+            <div class="opt" data-v="berry">莓红</div>
+          </div>
+        </div>
+        <div class="hint-row" id="layHint">只排版、不改写：原文一字不动，数字 / 专名 / 引文照原样，图片按原位置嵌在正文里；这里只做字号、行距、配色和小标题样式。</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-blue" id="layBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h12M4 18h8"/></svg>
+            一键排版
+          </button>
+          <span id="layStat" style="font-size:12px;color:var(--sub)"></span>
+        </div>
+        <div id="layOut" style="display:none;margin-top:16px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+            <span style="font-size:12px;font-weight:700;color:var(--sub)">标题</span>
+            <input id="layTitle" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--line,#e6e8ec);border-radius:6px;font-size:14px" />
+            <span style="font-size:12px;color:var(--sub)">标题单独复制到公众号标题栏，正文里不带大标题</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button class="btn btn-blue btn-sm" id="layCopyRich">复制排版（直接粘进公众号编辑器）</button>
+            <button class="btn btn-ghost btn-sm" id="layCopyHtml">复制 HTML 源码</button>
+            <button class="btn btn-ghost btn-sm" id="layCopyTitle">复制标题</button>
+            <button class="btn btn-ghost btn-sm" id="layDownload">下载 .html</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <button class="btn btn-blue btn-sm" id="laySyncACC1">同步到示例教育号</button>
+            <button class="btn btn-blue btn-sm" id="laySyncACC2">同步到 示例学术号</button>
+            <span style="font-size:12px;color:var(--sub);line-height:28px">同步＝直接存进该账号公众号草稿箱（不群发）</span>
+          </div>
+          <div id="layMsg" style="font-size:12px;color:var(--sub);margin-bottom:8px"></div>
+          <div style="border:1px solid #e6e8ec;border-radius:10px;background:#fff;max-height:560px;overflow:auto">
+            <div id="layPreview" style="background:#fff"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- 2.35:1 封面 -->
       <div id="coverPanel" style="display:none">
         <div class="form-row">
           <label>账号（切换后 AI 场景跟着变）</label>
           <div class="radio-row" id="cvAcctRow">
-            <div class="opt on" data-v="JXY">教研前线（教育情报）</div>
-            <div class="opt" data-v="AHP">智研圆桌（科研工具）</div>
+            <div class="opt on" data-v="ACC1">示例教育号（教育情报）</div>
+            <div class="opt" data-v="ACC2">示例学术号（科研工具）</div>
           </div>
         </div>
         <div class="form-row">
@@ -2120,7 +2127,7 @@ tbody tr:hover td{background:#F5F9FF !important}
         </div>
         <div class="form-row">
           <label>副标题 / 署名（可选）</label>
-          <input id="cvSub" type="text" placeholder="例：教研前线 · 政策观察" />
+          <input id="cvSub" type="text" placeholder="例：示例教育号 · 政策观察" />
         </div>
         <div class="form-row" style="margin-bottom:10px">
           <label>生成方式</label>
@@ -2132,7 +2139,7 @@ tbody tr:hover td{background:#F5F9FF !important}
         <div class="form-row" id="cvStyleRowWrap">
           <label>封面风格</label>
           <div class="radio-row" id="cvStyleRow">
-            <span style="width:100%;font-size:12px;color:var(--sub);margin:2px 0 -2px">教研前线常用</span>
+            <span style="width:100%;font-size:12px;color:var(--sub);margin:2px 0 -2px">示例教育号常用</span>
             <div class="opt on" data-v="A">学术期刊</div>
             <div class="opt" data-v="B">权威通稿</div>
             <div class="opt" data-v="C">课堂黑板</div>
@@ -2140,12 +2147,12 @@ tbody tr:hover td{background:#F5F9FF !important}
             <div class="opt" data-v="E">研究场景</div>
             <div class="opt" data-v="F">学习场景</div>
             <div class="opt" data-v="G">教师场景</div>
-            <span style="width:100%;font-size:12px;color:#b3202a;margin:8px 0 -2px">智研圆桌常用</span>
+            <span style="width:100%;font-size:12px;color:#b3202a;margin:8px 0 -2px">示例学术号常用</span>
             <div class="opt" data-v="H">AI科研工具</div>
             <div class="opt" data-v="I">论文写作</div>
             <div class="opt" data-v="J">学术圆桌</div>
           </div>
-          <div id="cvStyleHint" style="font-size:12px;color:var(--sub);margin-top:7px">当前按「教研前线」推荐；在上方切换账号会自动换成该账号推荐风格。</div>
+          <div id="cvStyleHint" style="font-size:12px;color:var(--sub);margin-top:7px">当前按「示例教育号」推荐；在上方切换账号会自动换成该账号推荐风格。</div>
         </div>
         <div class="form-row" id="cvSceneRow" style="display:none">
           <label>AI 场景（按当前账号自动切换）</label>
@@ -2184,7 +2191,7 @@ tbody tr:hover td{background:#F5F9FF !important}
       </div>
     </section>
 
-    <!-- 内容发布：多平台多账号批量发布（对接本机发布引擎 yxer-multi） -->
+    <!-- 内容发布：多平台多账号批量发布（对接本机发布引擎 发布引擎） -->
     <section class="secwrap" data-sec="publish" id="secPublish" style="display:none">
       <style>
       #secPublish .pg{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start;
@@ -2383,8 +2390,8 @@ tbody tr:hover td{background:#F5F9FF !important}
           <div class="panel-h">
             <h2 id="trendTitle">粉丝总量趋势</h2><span class="sub" id="trendSub">各平台每日累计粉丝</span>
             <div class="sw" id="swFans">
-              <button data-m="fansTotal" class="on">总粉丝</button>
-              <button data-m="fansNet">净增</button>
+              <button data-m="fansNet" class="on">净增</button>
+              <button data-m="fansTotal">总粉丝</button>
               <button data-m="postCount">发布量</button>
               <button data-m="privateDomain">私域量</button>
               <button data-m="views">曝光</button>
@@ -2515,7 +2522,7 @@ tbody tr:hover td{background:#F5F9FF !important}
 
     <section class="secwrap" data-sec="intel" id="secIntel" style="display:none">
       <div class="card">
-        <div style="font-size:16px;font-weight:700;margin-bottom:4px">爆款拆解</div>
+        <div style="font-size:13px;font-weight:600;color:var(--sub);margin-bottom:6px">贴链接，自动拆成五格卡片</div>
         <div style="font-size:12px;color:var(--sub);margin-bottom:14px">只贴一个链接即可：自动读取原文标题与正文，小红书识别图片文字，抖音/视频号转写口播并分析关键画面，再拆成五格卡片</div>
         <div class="form-row">
           <label>爆款链接</label>
@@ -2531,6 +2538,55 @@ tbody tr:hover td{background:#F5F9FF !important}
         </div>
         <div id="iaHistoryList" style="font-size:13px;color:var(--sub)">加载中…</div>
       </div>
+    </section>
+    <section class="secwrap" data-sec="hot" id="secHot" style="display:none">
+      <style>
+      #secHot .hot-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+      #secHot .hot-title{font-size:16px;font-weight:700}
+      #secHot .hot-sub{font-size:12px;color:var(--sub);margin-top:5px;line-height:1.75}
+      #secHot .hot-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      #secHot .hot-q{width:210px;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 11px;
+        font-size:12.5px;outline:none;background:#fff}
+      #secHot .hot-q:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,111,181,.08)}
+      #secHot .hot-msg{font-size:12px;color:var(--sub);margin-left:2px}
+      #secHot .hot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+      #secHot .hot-bd{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 12px 6px;
+        display:flex;flex-direction:column;min-height:120px}
+      #secHot .hot-bd-hd{display:flex;align-items:center;gap:7px;padding-bottom:9px;border-bottom:1px solid #f0f2f5}
+      #secHot .hot-dot{width:7px;height:7px;border-radius:2px;flex:0 0 7px}
+      #secHot .hot-bd-name{font-size:13.5px;font-weight:700;color:#1c1f24}
+      #secHot .hot-bd-meta{font-size:11px;color:var(--sub);margin-left:auto;font-weight:500}
+      #secHot .hot-it{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px dashed #f2f4f7;
+        text-decoration:none;color:#23262b;transition:.15s}
+      #secHot .hot-it:last-child{border-bottom:0}
+      #secHot .hot-it:hover{color:var(--blue);background:#fafcff}
+      #secHot .hot-rk{flex:0 0 18px;font-size:11.5px;font-weight:800;color:#aab2c0;font-variant-numeric:tabular-nums;
+        text-align:center;line-height:1.5}
+      #secHot .hot-it:nth-child(-n+3) .hot-rk{color:#b3202a}
+      #secHot .hot-tx{flex:1;font-size:12.5px;line-height:1.55;min-width:0}
+      #secHot .hot-tx b{font-weight:500}
+      #secHot .hot-tag{display:inline-block;font-size:10px;padding:1px 5px;border-radius:4px;background:#fbeeee;
+        color:#b3202a;font-weight:700;margin-right:5px;vertical-align:1px}
+      #secHot .hot-hv{font-size:11px;color:#8a93a3;margin-top:2px;font-variant-numeric:tabular-nums}
+      #secHot .hot-empty{font-size:12px;color:#9aa3b2;padding:14px 0}
+      @media (max-width:1180px){#secHot .hot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      @media (max-width:760px){#secHot .hot-grid{grid-template-columns:1fr}#secHot .hot-q{width:100%}}
+      </style>
+      <div class="card">
+        <div class="hot-head">
+          <div>
+            <div class="hot-title">六个平台 · 各 20 条</div>
+            <div class="hot-sub">点标题直接开原帖；搜索框在榜内筛关键词，回车生效。小红书与公众号要登录态，暂未开启。</div>
+          </div>
+          <div class="hot-tools">
+            <input class="hot-q" id="hotQ" type="text" placeholder="按关键词筛（回车）" />
+            <button class="btn btn-ghost btn-sm" id="hotClear" type="button">清空</button>
+            <button class="btn btn-blue btn-sm" id="hotRefresh" type="button">刷新热榜</button>
+          </div>
+        </div>
+        <div class="hot-msg" id="hotMsg" style="margin-top:10px">加载中…</div>
+      </div>
+      <div class="hot-grid" id="hotGrid"></div>
     </section>
     <section class="secwrap" data-sec="ai" id="secAi" style="display:none">
       <style>
@@ -2567,7 +2623,7 @@ tbody tr:hover td{background:#F5F9FF !important}
       <div class="card">
         <div class="ai-head">
           <div>
-            <div class="ai-title">AI 设置</div>
+            <div class="ai-title">模型接入</div>
             <div class="ai-sub">只填一次接口地址和 Key，点「自检」，系统会自己判断它能生文、生图还是生视频，并把结果记住</div>
           </div>
           <div class="ai-caps" id="aiCaps"></div>
@@ -2627,8 +2683,186 @@ tbody tr:hover td{background:#F5F9FF !important}
 <div class="toast" id="toast"></div>
 
 <script>
-/* ============ 内嵌数据（开源版：已清空，改为实时接口） ============ */
-var FALLBACK_DATA = /*DATA*/null;/*ENDDATA*/;
+/* ============ 内嵌数据（真实数据，2026-11-17 抓取） ============ */
+var FALLBACK_DATA = /*DATA*/{
+  "updatedAt": "2026-01-12 09:00",
+  "xhs": {
+    "total": 128,
+    "groups": [
+      {
+        "date": "2026-01-12",
+        "label": "今天新增",
+        "items": [
+          {
+            "t": "示例笔记标题：三分钟把论文指令理清楚",
+            "b": "示例博主甲",
+            "kw": "论文指令",
+            "c": 12,
+            "l": 88,
+            "col": 96,
+            "d": "2026-01-12 10:18",
+            "url": "https://example.com/demo-note/1",
+            "r": "示例洞察：收藏高于点赞，属于「存起来反复用」的指令型内容，适合做资料包钩子。"
+          },
+          {
+            "t": "示例笔记标题：文献综述一周写完的排班表",
+            "b": "示例博主乙",
+            "kw": "文献综述",
+            "c": 9,
+            "l": 61,
+            "col": 74,
+            "d": "2026-01-12 09:41",
+            "url": "https://example.com/demo-note/2",
+            "r": "示例洞察：评论区在追问模板，可做「模板领取」承接。"
+          }
+        ]
+      }
+    ]
+  },
+  "gzh": {
+    "note": "示例数据：界面用，不含真实选题与稿件。",
+    "cols": [
+      {
+        "acct": "示例教育号",
+        "col": "OFFICIAL",
+        "name": "一手政策 / 课题 / 名单",
+        "how": "示例说明：政策与课题类信息，要求一手来源、全文照录。",
+        "rule": "示例约束：不写活动类、不做家长向通知、不写名单公示。",
+        "cands": [
+          {
+            "t": "示例选题标题：某项目申报只剩最后 48 小时，附材料自查要点",
+            "st": "可做",
+            "stType": "ok",
+            "src": "示例来源：某部委官网，2026-01-10 原文",
+            "why": "示例理由：截止临近制造紧迫感，正文给材料清单，文末引导领取。"
+          }
+        ]
+      },
+      {
+        "acct": "示例教育号",
+        "col": "PROMO",
+        "name": "引流活动",
+        "how": "示例说明：活动类内容按活动页信息改写。",
+        "rule": "示例约束：不夸大、不承诺结果。",
+        "cands": [
+          {
+            "t": "示例选题标题：这期活动适合谁参加，三条判断标准",
+            "st": "可做",
+            "stType": "ok",
+            "src": "示例来源：活动页",
+            "why": "示例理由：先帮读者判断要不要参加，再放报名入口。"
+          }
+        ]
+      },
+      {
+        "acct": "示例教育号",
+        "col": "SUBMIT",
+        "name": "期刊征稿",
+        "how": "示例说明：征稿信息按期刊官网信息改写。",
+        "rule": "示例约束：只做信息整理，不代写、不承诺录用。",
+        "cands": [
+          {
+            "t": "示例选题标题：本月征稿方向与截稿日一览",
+            "st": "可做",
+            "stType": "ok",
+            "src": "示例来源：期刊官网",
+            "why": "示例理由：清单型内容收藏率高。"
+          }
+        ]
+      },
+      {
+        "acct": "示例教育号",
+        "col": "HIRE",
+        "name": "教师招聘",
+        "how": "示例说明：招聘公告照录岗位与条件。",
+        "rule": "示例约束：不写包过、不承诺编制。",
+        "cands": [
+          {
+            "t": "示例选题标题：某地教师招聘岗位表，先看这三列",
+            "st": "可做",
+            "stType": "ok",
+            "src": "示例来源：人社部门公告",
+            "why": "示例理由：教读者看岗位表关键列，实用性强。"
+          }
+        ]
+      },
+      {
+        "acct": "示例学术号",
+        "col": "TOOL",
+        "name": "AI 科研工具",
+        "how": "示例说明：工具类文章按「痛点→用法→示例→边界」推进。",
+        "rule": "示例约束：示例必须截图放正文，术语先解释再用。",
+        "cands": [
+          {
+            "t": "示例选题标题：把导师的批注习惯养成一个工具，先看这张图",
+            "st": "可做",
+            "stType": "ok",
+            "src": "示例来源：项目主页 + 官方演示",
+            "why": "示例理由：先讲替读者干哪件事，再讲参数。"
+          }
+        ]
+      },
+      {
+        "acct": "示例学术号",
+        "col": "SKILL",
+        "name": "学术写作 Skill",
+        "how": "示例说明：Skill 类文章给安装、用法、输出契约。",
+        "rule": "示例约束：不写「最」，不做夸大承诺。",
+        "cands": [
+          {
+            "t": "示例选题标题：一个写作 Skill 的输入输出长这样",
+            "st": "可做",
+            "stType": "ok",
+            "src": "示例来源：仓库 README",
+            "why": "示例理由：输出契约讲清楚，读者才敢用。"
+          }
+        ]
+      }
+    ]
+  },
+  "video": {
+    "total": 42,
+    "recent": 8,
+    "days": 60,
+    "shown": 3,
+    "pool": 8,
+    "items": [
+      {
+        "t": "示例视频标题：三个步骤把选题定下来",
+        "url": "https://example.com/demo-video/1",
+        "b": "示例博主丙",
+        "l": 320,
+        "col": 410,
+        "c": 26,
+        "ts": 1767225600,
+        "d": "2026-01-12",
+        "r": "示例洞察：评论区追问流程细节，适合做一条集中答疑。"
+      },
+      {
+        "t": "示例视频标题：套图排版怎么统一风格",
+        "url": "https://example.com/demo-video/2",
+        "b": "示例博主丁",
+        "l": 210,
+        "col": 350,
+        "c": 18,
+        "ts": 1767139200,
+        "d": "2026-01-11",
+        "r": "示例洞察：收藏比例高，说明可复用模板更受欢迎。"
+      },
+      {
+        "t": "示例视频标题：数据看板看三个数就够了",
+        "url": "https://example.com/demo-video/3",
+        "b": "示例博主戊",
+        "l": 150,
+        "col": 240,
+        "c": 11,
+        "ts": 1767052800,
+        "d": "2026-01-10",
+        "r": "示例洞察：新手向内容，适合做入门系列第一条。"
+      }
+    ]
+  }
+}/*ENDDATA*/;
 
 
 
@@ -2661,7 +2895,7 @@ var state = {
   tsGzh: "",
   topictab: "xhs",
   ctab: "mp",
-  mpAcct: "JXY",
+  mpAcct: "ACC1",
   mpCol: "OFFICIAL",
   imgStyle: "minimal",
   videoPf: "dy"
@@ -2670,7 +2904,7 @@ var state = {
 /* 预置示例数据（首次打开） */
 function seedData(){
   state.hist = [
-    {id:uid(), type:"mp", acct:"JXY", col:"SUBMIT", title:"示例：教育方向期刊征稿（复制即用）", body:"这是一条历史创作记录示例。生成后我会把成稿正文+配图写进这里，你可随时回看、复制、复用。", time:Date.now()}
+    {id:uid(), type:"mp", acct:"ACC1", col:"SUBMIT", title:"示例：教育方向期刊征稿（复制即用）", body:"这是一条历史创作记录示例。生成后我会把成稿正文+配图写进这里，你可随时回看、复制、复用。", time:Date.now()}
   ];
   saveHist();
 }
@@ -2718,7 +2952,7 @@ function toast(msg){  var el=document.getElementById("toast"); el.textContent=ms
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
 
 /* ============ 渲染层（单向，统一由 refreshAll 调度） ============ */
-/* 飞书表里有些链接被存成「[https://...]」或带中文括号，统一提取成纯 URL */
+/* 在线表格表里有些链接被存成「[https://...]」或带中文括号，统一提取成纯 URL */
 function safeUrl(u){
   var s=String(u||"");
   var m=s.match(/https?:\/\/[^\s\]\)\}"'<>\u3000\u3001\uff0c\uff1b\uff08\uff09]+/);
@@ -2933,6 +3167,11 @@ function favCardHtml(type,t,i,delKey){
   var tt=href?'<div class="tt"><a class="note-link" href="'+esc(href)+'" target="_blank" rel="noopener">'+esc(favTitle(t))+'</a></div>'
              :'<div class="tt"><span>'+esc(favTitle(t))+'</span></div>';
   var del='<button class="btn btn-ghost btn-sm" data-fav-del="'+esc(delKey)+'">取消收藏</button>';
+  /* 收藏后的卡片要跟收藏前一样能直接操作：拆解爆款 / 提取口播 / 借鉴
+     三个按钮全部复用列表里的生成函数，事件都是 document 级委托，这里不用重绑 */
+  var actsXhs=del+brkBtnHtml('xhs',t)
+    +((t.url||t.t)?'<button class="btn-borrow" data-borrow="'+esc(t.url||t.t)+'" data-bt="'+esc(t.t||'')+'">借鉴</button>':'');
+  var actsVid=del+asrBtnHtml(type,t)+brkBtnHtml(type,t);
   var n=function(v){ return v===undefined||v===null||v===''?'—':v; };
   var meta='', reason='';
   if(type==='xhs'){
@@ -2944,7 +3183,7 @@ function favCardHtml(type,t,i,delKey){
       +'<span class="chip">'+esc(t.b||'')+'</span>'
       +'<span class="chip">'+esc(t.d||'')+'</span></div>';
     reason='<div class="reason"><b>为什么选它：</b>'+esc(t.r||'')+'</div>';
-    return '<div class="topic-card"><div class="row1">'+idx+tt+del+'</div>'+meta+reason+'</div>';
+    return '<div class="topic-card"><div class="row1">'+idx+tt+actsXhs+'</div>'+meta+reason+'</div>';
   }
   if(type==='video'||type==='video2'){
     meta='<div class="meta">'
@@ -2955,7 +3194,7 @@ function favCardHtml(type,t,i,delKey){
       +'<span class="chip">'+esc(type==='video'?(t.d||'—'):(t.p||t.d||'—'))+'</span></div>';
     reason='<div class="reason"><b>为什么选它：</b>'+esc(t.r||'')+'</div>';
     var thumb=(type==='video2'&&img)?'<img src="/api/img?u='+encodeURIComponent(img)+'" loading="lazy" onerror="this.style.display=\'none\'" style="width:66px;height:88px;object-fit:cover;border-radius:8px;flex:0 0 66px">':'';
-    return '<div class="topic-card"><div class="row1">'+thumb+idx+tt+del+'</div>'+meta+reason+'</div>';
+    return '<div class="topic-card"><div class="row1">'+thumb+idx+tt+actsVid+'</div>'+meta+reason+'</div>';
   }
   var srcHtml=t.srcUrl?'<a class="src-link" href="'+esc(safeUrl(t.srcUrl))+'" target="_blank" rel="noopener">'+esc(t.src||'')+'</a>':esc(t.src||'');
   var stc=t.stType==='ok'?'st-ok':'st-warn';
@@ -3205,10 +3444,11 @@ function renderXhs(){
     if(typeof x.addedToday==="number"){
       extra = " · 今日新入库 " + x.addedToday + " 条"
             + (x.windowTotal ? " / 近 30 天 " + x.windowTotal + " 条" : "")
+            + (x.addedToday===0 && x.addedDays>0 ? " · 本页为近 " + (x.addedDays+1) + " 天新入库" : "")
             + (x.addedYesterday ? " / 昨日发布 " + x.addedYesterday + " 条" : "");
       if(x.addedToday===0) extra += "（今天还没有新采集）";
     }
-    meta.textContent = "数据来源：飞书多维表《小红书关键词采集结果》· 全表 "+(x.total||"—")+" 条"+extra+" · 按评论数排序（点标题跳原文）· 更新于 "+(state.tsXhs||(state.data&&state.data.updatedAt)||"—")+(LOCAL_MODE?" · 本地服务模式（可实时刷新）":" · 在线快照模式（实时刷新请用本地启动方式打开）");
+    meta.textContent = "数据来源：在线表格《小红书关键词采集结果》· 全表 "+(x.total||"—")+" 条"+extra+" · 按赞+藏排序（点标题跳原文）· 更新于 "+(state.tsXhs||(state.data&&state.data.updatedAt)||"—")+(LOCAL_MODE?" · 本地服务模式（可实时刷新）":" · 在线快照模式（实时刷新请用本地启动方式打开）");
   }
 }
 function renderVideo(){
@@ -3223,8 +3463,8 @@ function renderVideo(){
   }else{
     var _vcur = state.tagVideo || '';
     html = tagChipBar(v.groups||[], _vcur, 'tagVideo');
-    html += '<div class="grp-title">'+(v.label||"视频选题")+' · 共 '+items.length
-      +' 条（今天新增 '+(v.todayNew||0)+' 条 / 候选 '+(v.pool||items.length)+' 条）</div>';
+    html += '<div class="grp-title">'+(v.label||"视频选题")
+      +'（今天新增 '+(v.todayNew||0)+' 条）</div>';
     var _vidx = 0;
     var _vdraw = function(t, i){
       var href=safeUrl(t.url);
@@ -3242,7 +3482,7 @@ function renderVideo(){
         + '<span class="chip c-col">收藏 '+t.col+'</span>'
         + '<span class="chip c-cmt">评论 '+t.c+'</span>'
         + '<span class="chip">'+esc(t.b||"—")+'</span>'
-        + '<span class="chip">'+esc(t.d||"—")+'</span>'
+        + '<span class="chip">'+esc(t.d||"—")+(t.age!=null?(' · '+(t.age===0?'今天':t.age+' 天前')):'')+'</span>'
         + '</div>'
         + '<div class="reason"><b>为什么选它：</b>'+esc(t.r||"")+'</div>'
         + '</div>';
@@ -3267,8 +3507,8 @@ function renderVideo(){
   })();
   var meta=document.getElementById("videoMeta");
   if(meta){
-    meta.textContent = "数据来源：飞书多维表《小红书视频笔记采集》· 全表 "+(v.total||"—")+" 条 · 今天首次出现 "
-      + (v.todayNew||0)+" 条 · 按赞+藏排序（点标题跳原文）· 更新于 "
+    meta.textContent = "数据来源：在线表格《小红书视频笔记采集》· 全表 "+(v.total||"—")+" 条 · 今天首次出现 "
+      + (v.todayNew||0)+" 条 · 近 7 天发布优先，同段按赞+藏（点标题跳原文）· 更新于 "
       + (state.tsVideo||(state.data&&state.data.updatedAt)||"—")
       + (LOCAL_MODE?" · 本地服务模式":" · 在线快照模式");
   }
@@ -3285,8 +3525,8 @@ function renderVideo2(){
   }else{
     var _v2cur = state.tagVideo2 || '';
     html = tagChipBar(v.groups||[], _v2cur, 'tagVideo2');
-    html += '<div class="grp-title">'+(v.label||"抖音视频")+' · 共 '+items.length
-      +' 条（今天新增 '+(v.todayNew||0)+' 条 / 候选 '+(v.pool||items.length)+' 条）</div>';
+    html += '<div class="grp-title">'+(v.label||"抖音视频")
+      +'（今天新增 '+(v.todayNew||0)+' 条）</div>';
     var _v2idx = 0;
     var _v2draw = function(t, i){
       var href=safeUrl(t.url);
@@ -3304,7 +3544,7 @@ function renderVideo2(){
         + '<span class="chip c-col">收藏 '+t.col+'</span>'
         + '<span class="chip c-cmt">评论 '+t.c+'</span>'
         + '<span class="chip">'+esc(t.b||"—")+'</span>'
-        + '<span class="chip">'+esc(t.p||t.d||"—")+'</span>'
+        + '<span class="chip">'+esc(t.p||t.d||"—")+(t.age!=null?(' · '+(t.age===0?'今天':t.age+' 天前')):'')+'</span>'
         + '</div>'
         + '<div class="reason"><b>为什么选它：</b>'+esc(t.r||"")+'</div>'
         + '</div>';
@@ -3329,8 +3569,8 @@ function renderVideo2(){
   })();
   var meta=document.getElementById("video2Meta");
   if(meta){
-    meta.textContent = "数据来源：飞书多维表《抖音视频选题采集》· 全表 "+(v.total||"—")+" 条 · 今天新进 "
-      + (v.todayNew||0)+" 条 · 按赞+藏排序（点标题跳抖音）· 更新于 "
+    meta.textContent = "数据来源：在线表格《抖音视频选题采集》· 全表 "+(v.total||"—")+" 条 · 今天新进 "
+      + (v.todayNew||0)+" 条 · 近 7 天发布优先，同段按赞+藏（点标题跳抖音）· 更新于 "
       + (state.data&&state.data.updatedAt||"—")
       + (LOCAL_MODE?" · 本地服务模式":" · 在线快照模式");
   }
@@ -3351,7 +3591,7 @@ function renderGzh(){
     html += '</div></div>';
   }
   (g.cols||[]).filter(function(c){ return !curAcct || c.acct===curAcct; }).forEach(function(c){
-    var color = c.acct==="智研圆桌" ? "#b3202a" : "#2f6fb5";
+    var color = c.acct==="示例学术号" ? "#b3202a" : "#2f6fb5";
     html += '<div class="col-block">'
       + '<div class="col-head"><span class="col-badge" style="background:'+color+'">'+esc(c.acct)+' · '+esc(c.col)+'</span><span class="col-name">'+esc(c.name)+'</span>'
       + '<button class="btn btn-ghost btn-sm col-refresh" data-colrefresh="'+esc(c.col)+'" title="按这一栏的方法生成一批新选题">'
@@ -3437,7 +3677,8 @@ var HIST_META={
   img:{label:"3:4 套图", empty:"还没有套图记录。在「内容制作 → 3:4 套图」出图后会出现在这里。"},
   video:{label:"视频口播文案", empty:"还没有口播文案记录。在「内容制作 → 视频口播文案」生成后会出现在这里。"},
   cover:{label:"2.35:1封面", empty:"还没有封面记录。在「内容制作 → 2.35:1 封面」生成后会出现在这里。"},
-  rw:{label:"文章改写", empty:"还没有改写记录。在「内容制作 → 文章改写」生成后会出现在这里。"}
+  rw:{label:"文章改写", empty:"还没有改写记录。在「内容制作 → 文章改写」生成后会出现在这里。"},
+  lay:{label:"文章排版", empty:"还没有排版记录。在「内容制作 → 文章排版」排好版后会出现在这里。"}
 };
 var histShowAll = false;
 /* 历史里的栏目名可能带后缀（一键创作 / 直接生成 / 批量生成 / 原文直出），比对时只取栏目码 */
@@ -3448,8 +3689,8 @@ function baseCol(col){
    统一归到代号，否则一键创作写进历史后按账号筛选永远匹配不上。 */
 function normAcct(a){
   var s=String(a||"");
-  if(s.indexOf("圆桌派")>=0 || s==="AHP") return "AHP";
-  if(s.indexOf("教研前线")>=0 || s==="JXY") return "JXY";
+  if(s.indexOf("示例学术号")>=0 || s==="ACC2") return "ACC2";
+  if(s.indexOf("示例教育号")>=0 || s==="ACC1") return "ACC1";
   return s;
 }
 function histList(type){
@@ -3474,6 +3715,8 @@ function focusCraftTab(type){
   if(vd) vd.style.display = type==="video" ? "" : "none";
   if(cv) cv.style.display = type==="cover" ? "" : "none";
   if(rw) rw.style.display = type==="rw" ? "" : "none";
+  var lay=document.getElementById("layPanel");
+  if(lay) lay.style.display = type==="lay" ? "" : "none";
   renderHist();
 }
 function renderHist(){
@@ -3482,7 +3725,7 @@ function renderHist(){
   var list = histList(cur);
   var others = state.hist.length - list.length;
   var scoped = cur==="mp" && !histShowAll;
-  var acctLabel = state.mpAcct==="AHP" ? "智研圆桌" : "教研前线";
+  var acctLabel = state.mpAcct==="ACC2" ? "示例学术号" : "示例教育号";
   var scopeText = scoped ? " · " + acctLabel + " / " + baseCol(state.mpCol) : "";
   document.getElementById("histCount").textContent = "（" + hmeta.label + scopeText + " · " + list.length + " 条"
     + (others > 0 && !scoped ? " · 另有 " + others + " 条其他类型" : "") + "）";
@@ -3535,6 +3778,8 @@ function renderHist(){
           ? '<button class="btn btn-ghost btn-sm" data-cpr="'+h.id+'">复制富文本</button>'
             + '<button class="btn btn-ghost btn-sm" data-cph="'+h.id+'">复制HTML</button>'
             + '<button class="btn btn-ghost btn-sm" data-pv="'+h.id+'">查看排版</button>'
+            + '<button class="btn btn-blue btn-sm" data-histpub2="'+h.id+'" data-nick="示例教育号">同步到示例教育号</button>'
+            + '<button class="btn btn-blue btn-sm" data-histpub2="'+h.id+'" data-nick="示例学术号">同步到示例学术号</button>'
           : '<button class="btn btn-ghost btn-sm" data-copy="'+h.id+'">复制内容</button>')
       + '<button class="btn btn-ghost btn-sm" data-del="'+h.id+'">删除</button></div>'
       + '</div>';
@@ -3545,13 +3790,13 @@ function renderHist(){
 }
 
 /* 把一篇排版好的文章发到对应公众号草稿箱（只存草稿不群发），成稿区与历史记录共用 */
-function pubArticleToDraft(art, btn){
+function pubArticleToDraft(art, btn, forceNick){
   art = art || {};
   var html = art.html || '';
   if(!html){ toast('这条记录没有排版内容，无法发布'); return Promise.resolve(); }
-  var code = normAcct(art.acct) || 'JXY';
-  var nick = code === 'AHP' ? '智研圆桌' : '教研前线';
-  var wrongNick = code === 'AHP' ? '教研前线' : '智研圆桌';
+  var code = normAcct(art.acct) || 'ACC1';
+  var nick = forceNick || (code === 'ACC2' ? '示例学术号' : '示例教育号');
+  var wrongNick = nick === '示例学术号' ? '示例教育号' : '示例学术号';
   var old = btn ? btn.textContent : '';
   if(btn){ btn.disabled = true; btn.textContent = '提交中…'; }
   return fetch('/api/pub/state').then(function(r){ return r.json(); }).then(function(s){
@@ -4116,7 +4361,16 @@ function genScript(){
   setSyncing(true);
   fetch("/api/script",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({ text:isUrl?"":src, url:isUrl?src:"", platform:pf, seconds:secs })})
-    .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+    .then(function(r){
+      if(!r.ok){
+        // 服务端 502 时 body 里带着真实原因（模型通道挂了/账号失效…），
+        // 直接抛 "HTTP 502" 会把它盖掉，用户就只能看到一串没用的状态码。
+        return r.json().catch(function(){ return null; }).then(function(j){
+          throw new Error((j && (j.error || j.message)) || ("HTTP "+r.status));
+        });
+      }
+      return r.json();
+    })
     .then(function(d){
       if(d && d.error) throw new Error(d.error);
       if(!d || !d.script || !d.script.text) throw new Error("返回为空");
@@ -4131,7 +4385,12 @@ function genScript(){
     })
     .catch(function(err){
       var msg=(err&&err.message)?err.message:"未知错误";
-      state.scriptErr={ msg: LOCAL_MODE ? msg : "一键生成需要本地服务：请双击「启动工作台.bat」后重试",
+      // 只有「拿不到任何真实原因、且不在本地模式」时才回落到通用提示；
+      // 服务端给了具体原因就照原样显示，方便一眼看出是模型通道还是别的问题。
+      if(!LOCAL_MODE && /^HTTP \d{3}$/.test(msg)){
+        msg="一键生成需要本地服务：请双击「启动工作台.bat」后重试";
+      }
+      state.scriptErr={ msg: msg,
                         ts:new Date().toLocaleTimeString("zh-CN") };
       renderScript();
       toast("生成失败，下方已显示原因");
@@ -4141,11 +4400,17 @@ function genScript(){
 
 /* ============ 文章改写：粘贴 → 去重改写 → 全内联排版 ============ */
 var RW_STATE = { palette: "blue", job: null, timer: null, res: null };
+/* 文章排版走同一条处理链（抓正文 → 取图 → 组装 HTML），只在状态和 DOM 上分开，
+   否则两页并发跑会把对方的 job / palette 覆盖掉。 */
+var LAY_STATE = { palette: "blue", job: null, timer: null, res: null };
+function rwS(mode){ return mode === "lay" ? LAY_STATE : RW_STATE; }
+function rwEl(mode, name){ return document.getElementById((mode === "lay" ? "lay" : "rw") + name); }
 var RW_PAL_NAME = { blue: "亮蓝", orange: "琥珀橙", violet: "紫藤", berry: "莓红" };
 
-function rwSetStat(t){ var e=document.getElementById("rwStat"); if(e) e.textContent = t || ""; }
+function rwSetStat(t, mode){ var e=rwEl(mode, "Stat"); if(e) e.textContent = t || ""; }
 
-function rwPoll(job){
+function rwPoll(job, mode){
+  var S = rwS(mode), isLay = mode === "lay";
   fetch("/api/rewrite/job?job=" + encodeURIComponent(job))
     .then(function(r){ return r.json(); })
     .then(function(d){
@@ -4153,29 +4418,30 @@ function rwPoll(job){
         throw new Error((d && d.error) || "任务丢失");
       }
       if(d.status === "failed"){
-        throw new Error(d.error || "改写失败");
+        throw new Error(d.error || (isLay ? "排版失败" : "改写失败"));
       }
       if(d.status === "done"){
-        RW_STATE.res = d;
-        rwShow(d);
-        rwSetStat("");
-        var btn = document.getElementById("rwBtn");
-        if(btn){ btn.disabled = false; btn.innerHTML = RW_BTN_HTML; }
-        taskDone("改写");
+        S.res = d;
+        rwShow(d, mode);
+        rwSetStat("", mode);
+        var btn = rwEl(mode, "Btn");
+        if(btn){ btn.disabled = false; btn.innerHTML = RW_BTN[mode] || ""; }
+        taskDone(isLay ? "排版" : "改写");
         return;
       }
-      rwSetStat((d.stage || "处理中") + "… " + (d.progress || 0) + "%");
-      RW_STATE.timer = setTimeout(function(){ rwPoll(job); }, 2000);
+      rwSetStat((d.stage || "处理中") + "… " + (d.progress || 0) + "%", mode);
+      S.timer = setTimeout(function(){ rwPoll(job, mode); }, 2000);
     })
     .catch(function(err){
-      rwSetStat("失败：" + ((err && err.message) || "未知错误"));
-      toast("改写失败：" + ((err && err.message) || "未知错误"));
-      var btn = document.getElementById("rwBtn");
-      if(btn){ btn.disabled = false; btn.innerHTML = RW_BTN_HTML; }
+      var msg = (err && err.message) || "未知错误";
+      rwSetStat("失败：" + msg, mode);
+      toast((isLay ? "排版失败：" : "改写失败：") + msg);
+      var btn = rwEl(mode, "Btn");
+      if(btn){ btn.disabled = false; btn.innerHTML = RW_BTN[mode] || ""; }
     });
 }
 
-var RW_BTN_HTML = "";
+var RW_BTN = {};   // 改写/排版各记一份按钮原始 HTML，跑完要还原成各自的文案
 
 function rwIsLink(s){
   s = (s || "").trim();
@@ -4211,7 +4477,7 @@ function rwHtmlToText(html){
 
 function rwOnPaste(ev){
   var el = ev.target;
-  if(!el || el.id !== "rwSrc") return;
+  if(!el || (el.id !== "rwSrc" && el.id !== "laySrc")) return;
   var cd = ev.clipboardData || window.clipboardData;
   if(!cd) return;
   var html = "";
@@ -4231,19 +4497,22 @@ function rwOnPaste(ev){
 
 document.addEventListener("paste", rwOnPaste, true);
 
-function rwStart(){
-  var src = (document.getElementById("rwSrc").value || "").trim();
+function rwStart(mode){
+  var isLay = mode === "lay";
+  var src = (rwEl(mode, "Src").value || "").trim();
   if(!rwIsLink(src) && src.length < 80){ toast("粘公众号文章链接，或者把整篇文章粘进来"); return; }
-  if(RW_STATE.busy){ toast("正在改写，稍等一下"); return; }
-  var btn = document.getElementById("rwBtn");
-  if(!RW_BTN_HTML) RW_BTN_HTML = btn.innerHTML;
-  RW_STATE.busy = true;
-  btn.disabled = true; btn.innerHTML = "改写中…（长文约 1-3 分钟）";
-  rwSetStat("提交中…");
-  document.getElementById("rwOut").style.display = "none";
+  var S = rwS(mode);
+  if(S.busy){ toast(isLay ? "正在排版，稍等一下" : "正在改写，稍等一下"); return; }
+  var btn = rwEl(mode, "Btn");
+  if(!RW_BTN[mode]) RW_BTN[mode] = btn.innerHTML;
+  S.busy = true;
+  btn.disabled = true;
+  btn.innerHTML = isLay ? "排版中…（长文约 1 分钟）" : "改写中…（长文约 1-3 分钟）";
+  rwSetStat("提交中…", mode);
+  rwEl(mode, "Out").style.display = "none";
   fetch("/api/rewrite/start", {
     method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({ text: src, palette: RW_STATE.palette })
+    body: JSON.stringify({ text: src, palette: S.palette, layoutOnly: isLay })
   })
   .then(function(r){
     if(!r.ok){
@@ -4255,18 +4524,18 @@ function rwStart(){
   })
   .then(function(d){
     if(!d || d.ok === false) throw new Error((d && d.error) || "提交失败");
-    RW_STATE.job = d.jobId;
-    rwPoll(d.jobId);
+    S.job = d.jobId;
+    rwPoll(d.jobId, mode);
   })
   .catch(function(err){
-    RW_STATE.busy = false;
-    btn.disabled = false; btn.innerHTML = RW_BTN_HTML;
+    S.busy = false;
+    btn.disabled = false; btn.innerHTML = RW_BTN[mode] || "";
     var msg = (err && err.message) || "未知错误";
     if(!LOCAL_MODE && /^HTTP \d{3}$/.test(msg)) msg = "需要本地服务：先双击「启动工作台.bat」";
-    rwSetStat("失败：" + msg);
-    toast("改写失败：" + msg);
+    rwSetStat("失败：" + msg, mode);
+    toast((isLay ? "排版失败：" : "改写失败：") + msg);
   })
-  .then(function(){ if(!RW_STATE.timer) RW_STATE.busy = false; });
+  .then(function(){ if(!S.timer) S.busy = false; });
 }
 
 function rwProxyImgs(root){
@@ -4284,36 +4553,40 @@ function rwStripH1(html){
   return String(html || "").replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/i, "");
 }
 
-function rwShow(d){
+function rwShow(d, mode){
+  var isLay = mode === "lay";
+  var S = rwS(mode);
   var st = d.stats || {};
   if(d.inner) d.inner = rwStripH1(d.inner);
-  document.getElementById("rwTitle").value = d.title || "";
-  var box = document.getElementById("rwPreview");
+  rwEl(mode, "Title").value = d.title || "";
+  var box = rwEl(mode, "Preview");
   box.innerHTML = d.inner || d.html || "";
   rwProxyImgs(box);   // 预览走本地代理：mmbiz 图在非微信页面里直连只给 140×140 占位图
-  document.getElementById("rwOut").style.display = "";
+  rwEl(mode, "Out").style.display = "";
   var keep = (st.kept != null ? st.kept : st.images) || 0;
-  var msg = "原文 " + (st.inChars || 0) + " 字 → 改写 " + (st.outChars || 0) + " 字 · 保留图片链接 "
-    + keep + "/" + (st.images || 0) + " · " + (st.seconds || 0) + " 秒 · 配色 " + (RW_PAL_NAME[RW_STATE.palette] || "");
+  var msg = "原文 " + (st.inChars || 0) + " 字 → " + (isLay ? "排版 " : "改写 ")
+    + (st.outChars || 0) + " 字 · 保留图片链接 "
+    + keep + "/" + (st.images || 0) + " · " + (st.seconds || 0) + " 秒 · 配色 " + (RW_PAL_NAME[S.palette] || "");
   if(d.lostImages && d.lostImages.length) msg += " · 有 " + d.lostImages.length + " 张图片链接位置对不上，已按原顺序补在正文里";
-  document.getElementById("rwMsg").textContent = msg;
-  addHist("rw", "", "", d.title || "文章改写", d.inner || "",
-          { html: d.inner || "", full: d.html || "", palette: RW_STATE.palette,
-            paletteName: RW_PAL_NAME[RW_STATE.palette] || "",
+  rwEl(mode, "Msg").textContent = msg;
+  addHist(isLay ? "lay" : "rw", "", "", d.title || (isLay ? "文章排版" : "文章改写"), d.inner || "",
+          { html: d.inner || "", full: d.html || "", palette: S.palette,
+            paletteName: RW_PAL_NAME[S.palette] || "",
             text: (d.inner || "").replace(/<[^>]+>/g, ""), chars: st.outChars || 0,
             imgs: true, count: keep });
   renderHist();
 }
 
-function rwCopyRich(){
-  var d = RW_STATE.res;
+function rwCopyRich(mode){
+  var d = rwS(mode).res;
   var html = (d && (d.inner || d.html)) || "";
   if(!html){ toast("还没有内容"); return; }
   // 从一份隐藏副本里复制：预览里的 img 走的是本地代理地址，复制必须是原始 CDN 链接
-  var box = document.getElementById("rwCopyBox");
+  var cid = (mode === "lay" ? "lay" : "rw") + "CopyBox";
+  var box = document.getElementById(cid);
   if(!box){
     box = document.createElement("div");
-    box.id = "rwCopyBox";
+    box.id = cid;
     box.setAttribute("style", "position:fixed;left:-9999px;top:0;width:680px;margin:0;padding:0;background:#fff;");
     document.body.appendChild(box);
   }
@@ -4329,11 +4602,11 @@ function rwCopyRich(){
   }catch(e){ ok = false; }
   box.innerHTML = "";
   if(ok){ toast("已复制排版，去公众号编辑器里直接 Ctrl+V"); }
-  else{ rwCopyHtml(); toast("富文本复制被拦，已复制 HTML 源码，粘到编辑器源码模式里"); }
+  else{ rwCopyHtml(mode); toast("富文本复制被拦，已复制 HTML 源码，粘到编辑器源码模式里"); }
 }
 
-function rwCopyHtml(){
-  var d = RW_STATE.res;
+function rwCopyHtml(mode){
+  var d = rwS(mode).res;
   var html = (d && d.html) || "";
   if(!html){ toast("还没有内容"); return; }
   var ta = document.createElement("textarea");
@@ -4345,8 +4618,8 @@ function rwCopyHtml(){
   toast(ok ? "HTML 源码已复制" : "复制失败，请手动选中");
 }
 
-function rwCopyTitle(){
-  var t = document.getElementById("rwTitle");
+function rwCopyTitle(mode){
+  var t = rwEl(mode, "Title");
   if(!t || !t.value){ toast("还没有标题"); return; }
   t.select();
   var ok = false;
@@ -4354,10 +4627,10 @@ function rwCopyTitle(){
   toast(ok ? "标题已复制" : "复制失败");
 }
 
-function rwDownload(){
-  var d = RW_STATE.res;
+function rwDownload(mode){
+  var d = rwS(mode).res;
   if(!d || !d.html){ toast("还没有内容"); return; }
-  var name = (d.title || "文章改写").replace(/[\\\/:*?"<>|]/g, "").slice(0, 30) + ".html";
+  var name = (d.title || (mode === "lay" ? "文章排版" : "文章改写")).replace(/[\\\/:*?"<>|]/g, "").slice(0, 30) + ".html";
   var blob = new Blob([d.html], { type: "text/html;charset=utf-8" });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -4367,25 +4640,30 @@ function rwDownload(){
 }
 
 document.addEventListener("click", function(ev){
-  var t = ev.target && ev.target.closest ? ev.target.closest("#rwBtn,#rwCopyRich,#rwCopyHtml,#rwCopyTitle,#rwDownload,#rwSyncJXY,#rwSyncAHP,#rwPalRow .opt") : null;
+  var t = ev.target && ev.target.closest ? ev.target.closest(
+    "#rwBtn,#rwCopyRich,#rwCopyHtml,#rwCopyTitle,#rwDownload,#rwSyncACC1,#rwSyncACC2,#rwPalRow .opt,"
+    + "#layBtn,#layCopyRich,#layCopyHtml,#layCopyTitle,#layDownload,#laySyncACC1,#laySyncACC2,#layPalRow .opt") : null;
   if(!t) return;
-  if(t.id === "rwBtn"){ rwStart(); return; }
-  if(t.id === "rwCopyRich"){ rwCopyRich(); return; }
-  if(t.id === "rwCopyHtml"){ rwCopyHtml(); return; }
-  if(t.id === "rwCopyTitle"){ rwCopyTitle(); return; }
-  if(t.id === "rwDownload"){ rwDownload(); return; }
-  if(t.id === "rwSyncJXY" || t.id === "rwSyncAHP"){
-    var res = RW_STATE.res;
-    if(!res || !res.html){ toast("还没有改写结果"); return; }
-    var code = t.id === "rwSyncAHP" ? "AHP" : "JXY";
-    var ttl = (document.getElementById("rwTitle").value || res.title || "").trim();
+  var m = /^(rw|lay)(Btn|CopyRich|CopyHtml|CopyTitle|Download|SyncACC1|SyncACC2)$/.exec(t.id || "");
+  if(m){
+    var mode = m[1] === "lay" ? "lay" : "rw", act = m[2], isLay = mode === "lay";
+    if(act === "Btn"){ rwStart(mode); return; }
+    if(act === "CopyRich"){ rwCopyRich(mode); return; }
+    if(act === "CopyHtml"){ rwCopyHtml(mode); return; }
+    if(act === "CopyTitle"){ rwCopyTitle(mode); return; }
+    if(act === "Download"){ rwDownload(mode); return; }
+    var res = rwS(mode).res;
+    if(!res || !res.html){ toast(isLay ? "还没有排版结果" : "还没有改写结果"); return; }
+    var code = act === "SyncACC2" ? "ACC2" : "ACC1";
+    var ttl = (rwEl(mode, "Title").value || res.title || "").trim();
     pubArticleToDraft({ title: ttl, html: rwStripH1(res.html || res.inner), acct: code }, t);
     return;
   }
-  if(t.parentNode && t.parentNode.id === "rwPalRow"){
+  var palRow = t.parentNode && t.parentNode.id;
+  if(palRow === "rwPalRow" || palRow === "layPalRow"){
     Array.prototype.forEach.call(t.parentNode.querySelectorAll(".opt"), function(o){ o.classList.remove("on"); });
     t.classList.add("on");
-    RW_STATE.palette = t.getAttribute("data-v") || "blue";
+    rwS(palRow === "layPalRow" ? "lay" : "rw").palette = t.getAttribute("data-v") || "blue";
   }
 });
 
@@ -4436,7 +4714,7 @@ function setSyncing(on){
   else { updateSyncBadge(); }
 }
 
-/* 刷新选题：优先调本地服务（真实拉飞书 / 调模型生成）；失败退到同目录数据文件；再失败读页面内嵌数据 */
+/* 刷新选题：优先调本地服务（真实拉在线表格 / 调模型生成）；失败退到同目录数据文件；再失败读页面内嵌数据 */
 var LOCAL_MODE = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
 function mergeTopicData(platform, d){
   if(!d) throw new Error("empty");
@@ -4532,6 +4810,7 @@ function doRefreshPlatform(platform, force, silent){
 /* ============ 导航 ============ */
 function switchSection(name){
   state.sec = name;
+  if(name==='hot' && window.hotInit) window.hotInit();
   if(name==='ai' && window.aiInit) window.aiInit();
   if(name==='review' && window.rvInit) window.rvInit();
   if(name==='intel' && window.__loadIHistory) window.__loadIHistory();
@@ -4541,6 +4820,7 @@ function switchSection(name){
   if(nav) nav.classList.remove("nav-hidden");
   document.querySelectorAll("[data-sec]").forEach(function(s){ s.style.display = (s.getAttribute("data-sec")===name)?"":"none"; });
   document.querySelectorAll(".nav-item").forEach(function(n){ n.classList.toggle("active", n.getAttribute("data-t")===name); });
+  if(window.__setTbTitle) window.__setTbTitle(name);
   window.scrollTo(0,0);
 }
 
@@ -4773,11 +5053,12 @@ function buildFullDoc(html){
 }
 
 var MP_COLS = {
-  JXY:["OFFICIAL 政策/课题","PROMO 引流活动","SUBMIT 期刊征稿","HIRE 教师招聘"],
-  AHP:["TOOL 科研工具","SKILL 学术Skill"]
+  ACC1:["OFFICIAL 政策/课题","PROMO 引流活动","SUBMIT 期刊征稿","HIRE 教师招聘"],
+  ACC2:["TOOL 科研工具","SKILL 学术Skill"]
 };
 /* ---------- 皮肤切换 ---------- */
 var SKINS=[
+  {id:"apple",  name:"浅苹果", c:"#2B62D9"},
   {id:"ocean",  name:"海洋蓝", c:"#2f6fb5"},
   {id:"jade",   name:"墨玉青", c:"#1f7a6f"},
   {id:"sunset", name:"暖砂橙", c:"#b5652a"},
@@ -4826,7 +5107,7 @@ function renderCols(){
 function syncMpBtnLabel(){
   var b=document.getElementById("mpGenBtn");
   if(!b) return;
-  var isPromo = state.mpAcct==="JXY" && state.mpCol==="PROMO";
+  var isPromo = state.mpAcct==="ACC1" && state.mpCol==="PROMO";
   b.innerHTML = isPromo
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
       + '直接提取原文（不改写）'
@@ -4843,17 +5124,17 @@ function syncMpBtnLabel(){
 }
 
 function buildMpCmd(){
-  var acctName = state.mpAcct==="JXY" ? "教研前线" : "智研圆桌";
+  var acctName = state.mpAcct==="ACC1" ? "示例教育号" : "示例学术号";
   var topic = document.getElementById("mpTopic").value.trim();
   var topicLine = topic ? ("主题/素材：\n"+topic) : "主题：由你按栏目自动选题（近48h一手信源）";
   return "【公众号文章生成】\n账号："+acctName+"（"+state.mpAcct+"）\n栏目："+state.mpCol+"\n"+topicLine+"\n\n"+
     "请按每日定时任务的标准执行：\n"+
     "· 成稿交付为 HTML，配图内嵌展示，正文可直接复制；\n"+
-    (state.mpAcct==="JXY" ?
+    (state.mpAcct==="ACC1" ?
       "· 一手原文全文逐字照录、不写归纳段、不删条款；\n"+
       "· OFFICIAL 只发课题/教师政策类（禁活动类、禁学生家长向、禁职称名单公示）；\n"+
       "· SUBMIT 优先教育方向征稿，启事太短就换完整官方启事；\n"+
-      "· HIRE 教师招聘启事全文呈现；PROMO 用 wcplusPro 最新活动原封面。\n"
+      "· HIRE 教师招聘启事全文呈现；PROMO 用 活动原页 最新活动原封面。\n"
     :
       "· 介绍项目类叙事文（痛点→场景→提示词→来源→结构→输出契约→安装→边界）；\n"+
       "· 必须配项目截图＋官方演示具体数字；文章完整就好不灌水。\n")+
@@ -4992,10 +5273,10 @@ function bindEvents(){
       if(cand && cand.t && col === "PROMO"){
         var tp = document.getElementById("mpTopic");
         if(tp) tp.value = cand.t;
-        state.mpAcct = "JXY";
+        state.mpAcct = "ACC1";
         state.mpCol = "PROMO";
         document.querySelectorAll("#mpAcctRow .opt").forEach(function(x){
-          x.classList.toggle("on", x.getAttribute("data-v") === "JXY");
+          x.classList.toggle("on", x.getAttribute("data-v") === "ACC1");
         });
         renderCols();
         toast("已带入内容制作：引流活动《" + cand.t.slice(0,18) + "》");
@@ -5048,6 +5329,8 @@ function bindEvents(){
       if(cvp) cvp.style.display = state.ctab==="cover"?"":"none";
       var rwp=document.getElementById("rwPanel");
       if(rwp) rwp.style.display = state.ctab==="rw"?"":"none";
+      var layp=document.getElementById("layPanel");
+      if(layp) layp.style.display = state.ctab==="lay"?"":"none";
     });
   });
   // 公众号账号选择
@@ -5095,6 +5378,14 @@ function bindEvents(){
     if(cp2){
       var hc=state.hist.find(function(x){return x.id===cp2.getAttribute("data-cardspub");});
       syncHistCards(hc);
+      return;
+    }
+    var hp2=e.target.closest("[data-histpub2]");
+    if(hp2){
+      var hs=state.hist.find(function(x){return x.id===hp2.getAttribute("data-histpub2");});
+      if(!hs) return;
+      pubArticleToDraft({ acct: hs.acct, title: hs.title, html: rwStripH1(hs.html) }, hp2,
+                        hp2.getAttribute("data-nick") || "");
       return;
     }
     var hp=e.target.closest("[data-histpub]");
@@ -5213,7 +5504,7 @@ document.addEventListener("DOMContentLoaded", function(){
   /* 支持带锚点直达某个模块，例如 ...#dash 直接打开数据看板 */
   var _hash = (location.hash || "").replace("#", "");
   if(_hash && document.querySelector('[data-sec="' + _hash + '"]')){ switchSection(_hash); }
-  /* 打开即自动更新：小红书实时拉飞书；公众号当天首次打开生成一次，之后走当天缓存（不重复烧额度） */
+  /* 打开即自动更新：小红书实时拉在线表格；公众号当天首次打开生成一次，之后走当天缓存（不重复烧额度） */
   if(LOCAL_MODE){
     doRefreshPlatform("xhs", false, true);
     doRefreshPlatform("video", false, true);
@@ -5224,7 +5515,7 @@ document.addEventListener("DOMContentLoaded", function(){
 </script>
 <script id="dashJs">
 /* 青亮看板前端（原样移植，CSS 已作用域隔离）*/
-window.__DASH_EMBED = {"index":null,"days":[]};
+window.__DASH_EMBED = {"index":{"updatedAt":"2026-01-12 09:00","days":[{"date":"2026-11-14","accounts":[{"accountId":"demo_acc_8","platform":"channels","accountName":"示例账号8","fansTotal":1137,"fansNet":-1,"fansEstimated":false,"postCount":0,"privateDomain":null,"contents":[]},{"accountId":"demo_acc_6","platform":"douyin","accountName":"示例账号6","fansTotal":1274,"fansNet":0,"fansEstimated":false,"postCount":0,"privateDomain":13,"contents":[]},{"accountId":"demo_acc_1","platform":"wechat_mp","accountName":"示例账号1","fansTotal":1411,"fansNet":1,"fansEstimated":false,"postCount":1,"privateDomain":14,"contents":[{"id":"demo-07","title":"示例作品 07","publishTime":"2026-11-14 00:00","type":"article","views":169,"likes":10,"comments":2,"collects":16,"shares":3,"follows":1,"url":"https://example.com/demo/07"}]},{"accountId":"demo_acc_2","platform":"wechat_mp","accountName":"示例账号2","fansTotal":1548,"fansNet":2,"fansEstimated":false,"postCount":1,"privateDomain":null,"contents":[{"id":"demo-10","title":"示例作品 10","publishTime":"2026-11-14 00:00","type":"article","views":190,"likes":13,"comments":0,"collects":22,"shares":2,"follows":1,"url":"https://example.com/demo/10"}]},{"accountId":"demo_acc_4","platform":"xiaohongshu","accountName":"示例账号4","fansTotal":1685,"fansNet":3,"fansEstimated":false,"postCount":0,"privateDomain":16,"contents":[]},{"accountId":"demo_acc_5","platform":"xiaohongshu","accountName":"示例账号5","fansTotal":1822,"fansNet":-1,"fansEstimated":false,"postCount":0,"privateDomain":17,"contents":[]},{"accountId":"demo_acc_3","platform":"xiaohongshu","accountName":"示例账号3","fansTotal":1959,"fansNet":0,"fansEstimated":false,"postCount":0,"privateDomain":null,"contents":[]},{"accountId":"demo_acc_7","platform":"zhihu","accountName":"示例账号7","fansTotal":2096,"fansNet":1,"fansEstimated":false,"postCount":0,"privateDomain":19,"contents":[]}],"meta":{"sources":{"wechat_mp":"ok","xiaohongshu":"ok","douyin":"ok","zhihu":"ok","channels":"ok","private_domain":"ok"},"warnings":[],"isFinal":true,"accountStatus":{"demo_acc_8":"ok","demo_acc_6":"ok","demo_acc_1":"ok","demo_acc_2":"ok","demo_acc_4":"ok","demo_acc_5":"ok","demo_acc_3":"ok","demo_acc_7":"ok"}},"privateDomainTotal":24,"privateDomainByPlatform":{"xiaohongshu":3,"wechat_mp":3,"zhihu":3,"douyin":3,"channels":3}},{"date":"2026-11-15","accounts":[{"accountId":"demo_acc_8","platform":"channels","accountName":"示例账号8","fansTotal":1137,"fansNet":-1,"fansEstimated":false,"postCount":0,"privateDomain":null,"contents":[]},{"accountId":"demo_acc_6","platform":"douyin","accountName":"示例账号6","fansTotal":1274,"fansNet":0,"fansEstimated":false,"postCount":0,"privateDomain":13,"contents":[]},{"accountId":"demo_acc_1","platform":"wechat_mp","accountName":"示例账号1","fansTotal":1411,"fansNet":1,"fansEstimated":false,"postCount":1,"privateDomain":14,"contents":[{"id":"demo-17","title":"示例作品 17","publishTime":"2026-11-15 00:00","type":"article","views":239,"likes":20,"comments":2,"collects":36,"shares":1,"follows":2,"url":"https://example.com/demo/17"}]},{"accountId":"demo_acc_2","platform":"wechat_mp","accountName":"示例账号2","fansTotal":1548,"fansNet":2,"fansEstimated":false,"postCount":1,"privateDomain":null,"contents":[{"id":"demo-20","title":"示例作品 20","publishTime":"2026-11-15 00:00","type":"article","views":260,"likes":23,"comments":0,"collects":42,"shares":0,"follows":2,"url":"https://example.com/demo/20"}]},{"accountId":"demo_acc_4","platform":"xiaohongshu","accountName":"示例账号4","fansTotal":1685,"fansNet":3,"fansEstimated":false,"postCount":0,"privateDomain":16,"contents":[]},{"accountId":"demo_acc_5","platform":"xiaohongshu","accountName":"示例账号5","fansTotal":1822,"fansNet":-1,"fansEstimated":false,"postCount":0,"privateDomain":17,"contents":[]},{"accountId":"demo_acc_3","platform":"xiaohongshu","accountName":"示例账号3","fansTotal":1959,"fansNet":0,"fansEstimated":false,"postCount":0,"privateDomain":null,"contents":[]},{"accountId":"demo_acc_7","platform":"zhihu","accountName":"示例账号7","fansTotal":2096,"fansNet":1,"fansEstimated":false,"postCount":0,"privateDomain":19,"contents":[]}],"meta":{"sources":{"wechat_mp":"ok","xiaohongshu":"ok","douyin":"ok","zhihu":"ok","channels":"ok","private_domain":"ok"},"warnings":[],"isFinal":true,"accountStatus":{"demo_acc_8":"ok","demo_acc_6":"ok","demo_acc_1":"ok","demo_acc_2":"ok","demo_acc_4":"ok","demo_acc_5":"ok","demo_acc_3":"ok","demo_acc_7":"ok"}},"privateDomainTotal":24,"privateDomainByPlatform":{"xiaohongshu":3,"wechat_mp":3,"zhihu":3,"douyin":3,"channels":3}},{"date":"2026-11-16","accounts":[{"accountId":"demo_acc_8","platform":"channels","accountName":"示例账号8","fansTotal":1137,"fansNet":-1,"fansEstimated":false,"postCount":1,"privateDomain":null,"contents":[{"id":"demo-21","title":"示例作品 21","publishTime":"2026-11-16 00:00","type":"video","views":267,"likes":24,"comments":1,"collects":44,"shares":1,"follows":0,"url":"https://example.com/demo/21"}]},{"accountId":"demo_acc_6","platform":"douyin","accountName":"示例账号6","fansTotal":1274,"fansNet":0,"fansEstimated":false,"postCount":1,"privateDomain":13,"contents":[{"id":"demo-24","title":"示例作品 24","publishTime":"2026-11-16 00:00","type":"video","views":288,"likes":27,"comments":4,"collects":50,"shares":0,"follows":0,"url":"https://example.com/demo/24"}]},{"accountId":"demo_acc_1","platform":"wechat_mp","accountName":"示例账号1","fansTotal":1411,"fansNet":1,"fansEstimated":false,"postCount":0,"privateDomain":14,"contents":[]},{"accountId":"demo_acc_2","platform":"wechat_mp","accountName":"示例账号2","fansTotal":1548,"fansNet":2,"fansEstimated":false,"postCount":0,"privateDomain":null,"contents":[]},{"accountId":"demo_acc_4","platform":"xiaohongshu","accountName":"示例账号4","fansTotal":1685,"fansNet":3,"fansEstimated":false,"postCount":1,"privateDomain":16,"contents":[{"id":"demo-33","title":"示例作品 33","publishTime":"2026-11-16 00:00","type":"note","views":351,"likes":36,"comments":3,"collects":68,"shares":1,"follows":0,"url":"https://example.com/demo/33"}]},{"accountId":"demo_acc_5","platform":"xiaohongshu","accountName":"示例账号5","fansTotal":1822,"fansNet":-1,"fansEstimated":false,"postCount":1,"privateDomain":17,"contents":[{"id":"demo-36","title":"示例作品 36","publishTime":"2026-11-16 00:00","type":"note","views":372,"likes":39,"comments":1,"collects":74,"shares":0,"follows":0,"url":"https://example.com/demo/36"}]},{"accountId":"demo_acc_3","platform":"xiaohongshu","accountName":"示例账号3","fansTotal":1959,"fansNet":0,"fansEstimated":false,"postCount":1,"privateDomain":null,"contents":[{"id":"demo-39","title":"示例作品 39","publishTime":"2026-11-16 00:00","type":"note","views":393,"likes":42,"comments":4,"collects":80,"shares":3,"follows":0,"url":"https://example.com/demo/39"}]},{"accountId":"demo_acc_7","platform":"zhihu","accountName":"示例账号7","fansTotal":2096,"fansNet":1,"fansEstimated":false,"postCount":1,"privateDomain":19,"contents":[{"id":"demo-42","title":"示例作品 42","publishTime":"2026-11-16 00:00","type":"answer","views":414,"likes":45,"comments":2,"collects":86,"shares":2,"follows":0,"url":"https://example.com/demo/42"}]}],"meta":{"sources":{"wechat_mp":"ok","xiaohongshu":"ok","douyin":"ok","zhihu":"ok","channels":"ok","private_domain":"ok"},"warnings":[],"isFinal":true,"accountStatus":{"demo_acc_8":"ok","demo_acc_6":"ok","demo_acc_1":"ok","demo_acc_2":"ok","demo_acc_4":"ok","demo_acc_5":"ok","demo_acc_3":"ok","demo_acc_7":"ok"}},"privateDomainTotal":24,"privateDomainByPlatform":{"xiaohongshu":3,"wechat_mp":3,"zhihu":3,"douyin":3,"channels":3}}]},"accounts":{"updatedAt":"2026-01-12 09:00","platforms":[{"key":"wechat_mp","name":"公众号","color":"#2E9E5B","metricLabel":"阅读量"},{"key":"xiaohongshu","name":"小红书","color":"#E0353B","metricLabel":"阅读量"},{"key":"douyin","name":"抖音","color":"#7B3FE4","metricLabel":"播放量"},{"key":"zhihu","name":"知乎","color":"#2F6FB5","metricLabel":"阅读量"},{"key":"channels","name":"视频号","color":"#E8930C","metricLabel":"播放量"}],"accounts":[{"id":"demo_acc_1","platform":"wechat_mp","name":"示例账号1","homepage":""},{"id":"demo_acc_2","platform":"wechat_mp","name":"示例账号2","homepage":""},{"id":"demo_acc_3","platform":"xiaohongshu","name":"示例账号3","homepage":""},{"id":"demo_acc_4","platform":"xiaohongshu","name":"示例账号4","homepage":""},{"id":"demo_acc_5","platform":"xiaohongshu","name":"示例账号5","homepage":""},{"id":"demo_acc_6","platform":"douyin","name":"示例账号6","homepage":""},{"id":"demo_acc_7","platform":"zhihu","name":"示例账号7","homepage":""},{"id":"demo_acc_8","platform":"channels","name":"示例账号8","homepage":""}]},"goals":{"_说明":"示例数据：按月配置目标，演示看板结构。","months":{"2026-01":{"label":"2026 年 1 月","targets":{"posts":120,"fansNet":500,"privateDomain":800,"conversion":0.02,"hits":3},"plans":{"demo_acc_1":1,"demo_acc_2":1}}},"_hitRules说明":"示例数据：爆款判定标准。","hitRules":{"xiaohongshu":{"field":"likesCollects","min":1000,"label":"赞+藏 ≥ 1,000"},"wechat_mp":{"field":"views","min":10000,"label":"阅读 ≥ 10,000"}},"notes":{"conversion":"私域新增 ÷ 内容曝光","plans":"日更计划（篇/天）"}},"topics":{"updated":"2026-01-12 09:00","tags":["AI工具","论文写作","科研方法","政策资讯","招聘招生","书籍推荐","经验分享","数据图表","其他"],"items":[{"key":"demo_acc_1|2026-01-11|示例选题 01","acc":"demo_acc_1","date":"2026-01-11","title":"示例选题 01：一句话说明今天写什么","views":93,"likes":null,"collects":null,"platform":"wechat_mp","topic":"AI工具"},{"key":"demo_acc_2|2026-01-12|示例选题 02","acc":"demo_acc_2","date":"2026-01-12","title":"示例选题 02：一句话说明今天写什么","views":106,"likes":null,"collects":null,"platform":"wechat_mp","topic":"论文写作"},{"key":"demo_acc_3|2026-01-13|示例选题 03","acc":"demo_acc_3","date":"2026-01-13","title":"示例选题 03：一句话说明今天写什么","views":119,"likes":null,"collects":null,"platform":"xiaohongshu","topic":"科研方法"},{"key":"demo_acc_4|2026-01-14|示例选题 04","acc":"demo_acc_4","date":"2026-01-14","title":"示例选题 04：一句话说明今天写什么","views":132,"likes":null,"collects":null,"platform":"xiaohongshu","topic":"政策资讯"},{"key":"demo_acc_5|2026-01-15|示例选题 05","acc":"demo_acc_5","date":"2026-01-15","title":"示例选题 05：一句话说明今天写什么","views":145,"likes":null,"collects":null,"platform":"xiaohongshu","topic":"招聘招生"},{"key":"demo_acc_6|2026-01-16|示例选题 06","acc":"demo_acc_6","date":"2026-01-16","title":"示例选题 06：一句话说明今天写什么","views":158,"likes":null,"collects":null,"platform":"douyin","topic":"书籍推荐"}]}};
 /* 个人新媒体数据看板  —  纯前端，无外部依赖 */
 (function(){
 'use strict';
@@ -5246,7 +5537,7 @@ var state = {
   dates: [],
   year: 'all', month: 'all', day: 'all',
   pf: {}, ac: {},
-  metric: 'fansTotal',
+  metric: 'fansNet',
   view: 'dashboard',
   sortKey: 'publishTime', sortDir: -1,
   rangeTouched: false
@@ -5710,6 +6001,9 @@ function prevRange(dates){
 function renderTrend(dates){
   var accs = activeAccounts();
   var host = $('#chTrend');
+  /* 默认看「净增」：总粉丝在 0 起的纵轴上一周只抖 0.09%，线永远是直的；
+     净增每天 0—1500，曲线才有形状。总粉丝仍在右侧一键切回。 */
+  if(!state.metric) state.metric = 'fansNet';
   var metric = state.metric;
   var byPf = {};
   state.platforms.forEach(function(p){ byPf[p.key] = {name:p.name,color:p.color,values:[]}; });
@@ -5774,7 +6068,7 @@ function renderTrend(dates){
   if(ts) ts.textContent = tt[1];
 
   var unit = metric==='fansTotal'?'累计':metric==='fansNet'?'净增':metric==='postCount'?'条':'人';
-  drawLine(host, dates, series, {h: 235});
+  drawLine(host, dates, series, {h: 235, zoom: (metric==='postCount'||metric==='privateDomain'||metric==='views')});
   legend($('#lgTrend'), series.map(function(s){ return {label:s.name, color:s.color}; }));
 }
 
@@ -7207,8 +7501,8 @@ document.addEventListener('DOMContentLoaded', boot);
     btn.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
     var hint = document.createElement('div');
     hint.id = 'kbdHint';
-    hint.textContent = '快捷键 1-7 切页 · / 搜索';
-    hint.title = '1 首页 · 2 选题灵感 · 3 内容制作 · 4 内容发布 · 5 数据看板 · 6 爆款拆解 · 7 AI 设置';
+    hint.textContent = '快捷键 1-8 切页 · / 搜索';
+    hint.title = '1 首页 · 2 选题灵感 · 3 内容制作 · 4 内容发布 · 5 数据看板 · 6 爆款拆解 · 7 今日热榜 · 8 AI 设置';
     document.body.appendChild(hint);
 
     window.addEventListener('scroll', function(){
@@ -7261,7 +7555,7 @@ document.addEventListener('DOMContentLoaded', boot);
         if(si){ e.preventDefault(); si.focus(); si.select(); }
         return;
       }
-      if(['1','2','3','4','5','6','7'].indexOf(e.key) >= 0){
+      if(['1','2','3','4','5','6','7','8'].indexOf(e.key) >= 0){
         var items = document.querySelectorAll('.side .nav-item');
         var idx = parseInt(e.key, 10) - 1;
         if(items[idx]){ e.preventDefault(); items[idx].click(); }
@@ -7282,9 +7576,9 @@ document.addEventListener('DOMContentLoaded', boot);
                     journal:'学术期刊',official:'权威通稿',board:'课堂黑板',teaching:'教学场景',
                     research:'研究场景',study:'学习场景',educator:'教师场景'};
   var sceneSets = {
-    AHP: [['robot','机器人助手'],['ranking','科研榜单'],['codex','Codex渐变'],['review','论文批注'],
+    ACC2: [['robot','机器人助手'],['ranking','科研榜单'],['codex','Codex渐变'],['review','论文批注'],
           ['desk','科研办公'],['checklist','清单流转'],['debate','圆桌讨论'],['drama','戏剧表情']],
-    JXY: [['journal','学术期刊'],['official','权威通稿'],['board','课堂黑板'],['teaching','教学场景'],
+    ACC1: [['journal','学术期刊'],['official','权威通稿'],['board','课堂黑板'],['teaching','教学场景'],
           ['research','研究场景'],['study','学习场景'],['educator','教师场景']]
   };
 
@@ -7317,7 +7611,7 @@ document.addEventListener('DOMContentLoaded', boot);
   function currentAcct(){
     try { if(window.state && state.mpAcct) return state.mpAcct; } catch(e){}
     var on = document.querySelector('#mpAcctRow .opt.on');
-    return on ? on.getAttribute('data-v') : 'JXY';
+    return on ? on.getAttribute('data-v') : 'ACC1';
   }
   function syncCvAcctRow(acct){
     var r = $('cvAcctRow');
@@ -7327,7 +7621,7 @@ document.addEventListener('DOMContentLoaded', boot);
   }
   function applyAcct(announce){
     var acct = currentAcct();
-    var key = acct === 'AHP' ? 'H' : 'A';
+    var key = acct === 'ACC2' ? 'H' : 'A';
     syncCvAcctRow(acct);
     setTpl(key);
     renderScenes(acct);
@@ -7342,18 +7636,18 @@ document.addEventListener('DOMContentLoaded', boot);
     var regen = $('cvRegenBtn');
     if(regen) regen.disabled = true;
     var hint = $('cvStyleHint');
-    if(hint) hint.textContent = acct === 'AHP'
-      ? '当前按「智研圆桌」推荐：AI科研工具 / 论文写作 / 学术圆桌；也可切回本地模板。'
-      : '当前按「教研前线」推荐：学术期刊 / 权威通稿 / 教学研究场景；也可切回本地模板。';
+    if(hint) hint.textContent = acct === 'ACC2'
+      ? '当前按「示例学术号」推荐：AI科研工具 / 论文写作 / 学术圆桌；也可切回本地模板。'
+      : '当前按「示例教育号」推荐：学术期刊 / 权威通稿 / 教学研究场景；也可切回本地模板。';
     var subEl = $('cvSub');
     if(subEl){
       var sv = subEl.value.trim();
-      if(!sv || /^教研前线/.test(sv) || /^智研圆桌/.test(sv)){
-        subEl.value = acct === 'AHP'
-          ? '智研圆桌 · AI科研' : '教研前线 · 政策观察';
+      if(!sv || /^示例教育号/.test(sv) || /^示例学术号/.test(sv)){
+        subEl.value = acct === 'ACC2'
+          ? '示例学术号 · AI科研' : '示例教育号 · 政策观察';
       }
     }
-    if(announce) toast('已切换到 ' + (acct === 'AHP' ? '智研圆桌' : '教研前线') + ' 的 AI 封面场景');
+    if(announce) toast('已切换到 ' + (acct === 'ACC2' ? '示例学术号' : '示例教育号') + ' 的 AI 封面场景');
   }
   if(row){
     row.addEventListener('click', function(e){
@@ -7370,8 +7664,8 @@ document.addEventListener('DOMContentLoaded', boot);
   });
   var sceneRow = $('cvSceneOpts');
   function renderScenes(acct){
-    var list = sceneSets[acct] || sceneSets.AHP;
-    var def = acct === 'JXY' ? 'journal' : 'robot';
+    var list = sceneSets[acct] || sceneSets.ACC2;
+    var def = acct === 'ACC1' ? 'journal' : 'robot';
     var valid = false;
     for(var i=0;i<list.length;i++){ if(list[i][0] === scene) valid = true; }
     if(!valid) scene = def;
@@ -7381,14 +7675,14 @@ document.addEventListener('DOMContentLoaded', boot);
       }).join('');
     }
     var label = sceneRow && sceneRow.parentNode ? sceneRow.parentNode.querySelector('label') : null;
-    if(label) label.textContent = acct === 'JXY'
-      ? 'AI 场景（教研前线 · 学术 / 课堂 / 教学 / 研究，默认参考你提供的风格图）'
-      : 'AI 场景（智研圆桌 · 默认参考你提供的 8 张风格图）';
+    if(label) label.textContent = acct === 'ACC1'
+      ? 'AI 场景（示例教育号 · 学术 / 课堂 / 教学 / 研究，默认参考你提供的风格图）'
+      : 'AI 场景（示例学术号 · 默认参考你提供的 8 张风格图）';
   }
   if(sceneRow) sceneRow.addEventListener('click', function(e){
     var o = e.target && e.target.closest ? e.target.closest('.opt') : null;
     if(!o || !sceneRow.contains(o)) return;
-    scene = o.getAttribute('data-v') || (currentAcct()==='JXY' ? 'journal' : 'robot');
+    scene = o.getAttribute('data-v') || (currentAcct()==='ACC1' ? 'journal' : 'robot');
     Array.prototype.forEach.call(sceneRow.querySelectorAll('.opt'), function(x){ x.classList.toggle('on', x===o); });
   });
   var acctRow = $('mpAcctRow');
@@ -7397,7 +7691,7 @@ document.addEventListener('DOMContentLoaded', boot);
   if(cvAcctRow) cvAcctRow.addEventListener('click', function(e){
     var o = e.target && e.target.closest ? e.target.closest('.opt') : null;
     if(!o || !cvAcctRow.contains(o)) return;
-    var acct = o.getAttribute('data-v') || 'JXY';
+    var acct = o.getAttribute('data-v') || 'ACC1';
     syncCvAcctRow(acct);
     try {
       if(window.syncMpScope) window.syncMpScope(acct, MP_COLS[acct][0].split(' ')[0]);
@@ -8111,7 +8405,10 @@ document.addEventListener('DOMContentLoaded', boot);
       g('pubActHint').textContent = '';
       if(!r || r.ok === false) return toast('提交失败：' + ((r&&r.error)||'未知'));
       if(r.duplicate) return toast('这条内容已经在队列里，等它跑完就行（没有重复发）');
-      toast(pre ? '预检已排队：会填好内容停在发布前' : '发布已排队，浏览器会自动打开');
+      var _m = pre ? '预检完成：已用你浏览器里登录的账号填好，停在发布前'
+                   : '已用你浏览器里登录的账号提交完成';
+      if(r && r.draft) _m = '已存为草稿（用你浏览器里登录的账号），到草稿箱确认后发表';
+      toast(_m);
       if(window.taskDone) taskDone(pre ? '预检提交' : '发布提交');
       refresh();
     }).catch(function(e){
@@ -8371,7 +8668,7 @@ document.addEventListener('DOMContentLoaded', boot);
   function render(d){ renderHome(d); }
   function fail(msg){
     if(g('hpDate')) g('hpDate').textContent = weekday();
-    ['vPkgA','vPkgB','vIns','vPlats','vRecent'].forEach(function(id){
+    ['vPkgA','vPkgB','vIns','vPlats'].forEach(function(id){
       if(g(id)) g(id).innerHTML = '<div class="v-r"><span class="t">' + msg + '</span></div>';
     });
   }
@@ -8555,84 +8852,8 @@ document.addEventListener('DOMContentLoaded', boot);
     }).join('');
   }
 
-  function recentList(d){
-    var list = (d.content || {}).recent || [];
-    if(!list.length) return '<div class="v-r"><span class="t">这 7 天还没有发布记录</span></div>';
-    return list.slice(0, 6).map(function(x){
-      return '<div class="v-r"><span class="t">' + esc(x.title) + '</span>'
-        + '<span class="m">' + esc(x.platform) + ' <b>' + fmt(x.views) + '</b></span></div>';
-    }).join('');
-  }
-
-  function renderGuide(d){
-    var box = g('hpGuide');
-    if(!box) return;
-    var off = false;
-    try{ off = localStorage.getItem('nmc_guide_off') === '1'; }catch(e){}
-    var hasPlat = ((d && d.platforms) || []).length > 0;
-    var hasFans = ((d && d.accounts) || []).length > 0;
-    var pp = (d && d.posts) || {};
-    // posts 即使没数据也会返回 {date,latest,d7,daily}，所以要判断数值而不是键的个数
-    var postN = (pp.d7 || pp.latest || 0);
-    if(!postN && pp.daily && pp.daily.length){
-      postN = pp.daily.reduce(function(a, x){ return a + (Number(x.v) || 0); }, 0);
-    }
-    // 有一项有数据就不打扰
-    if(off || hasPlat || hasFans || postN > 0){ box.style.display = 'none'; box.innerHTML = ''; return; }
-
-    var cmd1 = 'python dashboard/scripts/make_sample_data.py\npython dashboard/scripts/build_data.py';
-    box.innerHTML =
-      '<div class="hp-guide">'
-      + '<button class="hp-g-close" data-guide-off="1">不再提示</button>'
-      + '<h3>还没数据？三步就能看到效果</h3>'
-      + '<div class="hp-g-sub">下面两条命令在项目目录里执行（能看到 server.py 的那一层）</div>'
-      + '<div class="hp-g-step"><div class="hp-g-num">1</div><div class="hp-g-body">'
-      +   '<div class="hp-g-t">生成示例数据并汇总</div>'
-      +   '<div class="hp-g-d">复制执行，会造出 7 天的演示账号和趋势数据</div>'
-      +   '<div class="hp-g-code"><span>' + esc(cmd1) + '</span>'
-      +   '<button class="hp-g-cp" data-copy-cmd="' + esc(cmd1) + '">复制</button></div>'
-      + '</div></div>'
-      + '<div class="hp-g-step"><div class="hp-g-num">2</div><div class="hp-g-body">'
-      +   '<div class="hp-g-t">回到这页，点右上角「刷新」</div>'
-      +   '<div class="hp-g-d">会出现 5 个平台、8 个演示账号、7 天粉丝趋势和内容榜单</div>'
-      + '</div></div>'
-      + '<div class="hp-g-step"><div class="hp-g-num">3</div><div class="hp-g-body">'
-      +   '<div class="hp-g-t">换成你自己的数据</div>'
-      +   '<div class="hp-g-d">把每日数据写成 JSON，放进 <b>dashboard/data/daily/</b>，一天一个文件（如 2026-12-03.json），再跑一次 build_data.py。'
-      +   '字段说明和可直接复制的样例见 docs/data-collection.md</div>'
-      + '</div></div>'
-      + '<div class="hp-g-more">三类功能要额外配置，不是坏了：'
-      + '<b>AI 排版 / 口播 / 拆解</b> → 左侧「AI 设置」填接口；'
-      + '<b>选题灵感</b> → 配飞书表；'
-      + '<b>自动发公众号</b> → 首次扫码登录。详见 docs/engines.md</div>'
-      + '</div>';
-    box.style.display = 'block';
-
-    var cp = box.querySelector('[data-copy-cmd]');
-    if(cp){
-      cp.addEventListener('click', function(){
-        var t = cp.getAttribute('data-copy-cmd');
-        try{
-          var ta = document.createElement('textarea');
-          ta.value = t; ta.style.position='fixed'; ta.style.opacity='0';
-          document.body.appendChild(ta); ta.select(); document.execCommand('copy');
-          document.body.removeChild(ta);
-          cp.textContent = '已复制'; setTimeout(function(){ cp.textContent = '复制'; }, 1500);
-        }catch(e){ cp.textContent = '请手动选中'; }
-      });
-    }
-    var off2 = box.querySelector('[data-guide-off]');
-    if(off2){
-      off2.addEventListener('click', function(){
-        try{ localStorage.setItem('nmc_guide_off', '1'); }catch(e){}
-        box.style.display = 'none'; box.innerHTML = '';
-      });
-    }
-  }
-
   function renderHome(d){
     if(g('hpDate')) g('hpDate').textContent = weekday();
-    renderGuide(d);
     stamp(d);
     fansBlock(d);
     var p = d.pkg || {};
@@ -8646,13 +8867,6 @@ document.addEventListener('DOMContentLoaded', boot);
     }
     if(g('vIns')) g('vIns').innerHTML = insights(d);
     if(g('vPlats')) g('vPlats').innerHTML = platCards(d);
-    if(g('vRecent')) g('vRecent').innerHTML = recentList(d);
-    if(g('hpRecentMeta')){
-      var c = d.content || {};
-      g('hpRecentMeta').textContent = c.windowStart
-        ? (c.windowStart.slice(5) + '~' + c.windowEnd.slice(5) + ' · ' + (c.windowCount || 0) + ' 条')
-        : '按阅读排序';
-    }
   }
 
 
@@ -8672,8 +8886,9 @@ document.addEventListener('DOMContentLoaded', boot);
   else { boot(); }
   window.__homeReload = load;
 })();
+
 /* 锚点直开/刷新兜底：hash 路由在脚本前段执行时，后置的初始化钩子还没定义，
-   会让「爆款拆解」历史、AI 设置、发布页停在占位文案。这里等 DOM 就绪再补一次。 */
+   会导致「爆款拆解」历史、AI 设置、发布页停在占位文案。这里补一次。 */
 (function(){
   var go = function(){
     var h = (location.hash || '').replace(/^#/, '');
@@ -8695,13 +8910,1113 @@ document.addEventListener('DOMContentLoaded', boot);
       <div class="bm-strip" id="bmStrip"></div>
       <div class="bm-prog"><span id="bmStage">准备中…</span><div class="bm-bar"><i id="bmBar"></i></div></div>
       <textarea id="bmText" placeholder="正在下载图片并识别文字…"></textarea>
+      <details class="bm-more" id="bmMore">
+        <summary id="bmMoreSum">原图识别文本与纠错记录</summary>
+        <div class="in" id="bmRaw"></div>
+        <div class="bm-fix" id="bmFix"></div>
+      </details>
     </div>
     <div class="bm-ft">
-      <span id="bmHint">可直接编辑，关闭后会存进「3:4 套图」历史</span>
+      <span id="bmHint">下载全部图片 → 识别文字 → 纠错 → 整理成段落</span>
       <button id="bmSave">保存</button>
       <button id="bmDone" class="primary">保存并关闭</button>
     </div>
   </div>
 </div>
+<script id="ui-hot">
+(function(){
+  var BOARDS = [
+    ['weibo','微博热搜','#e6162d'],
+    ['baidu','百度热搜','#2932e1'],
+    ['douyin','抖音热榜','#161823'],
+    ['toutiao','头条热榜','#f04142'],
+    ['bilibili','B站热搜','#00a1d6'],
+    ['zhihu','知乎热榜','#0066ff']
+  ];
+  var loaded = false, busy = false, curQ = '';
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function num(v){
+    if(v === null || v === undefined || v === '') return '';
+    var n = Number(v);
+    if(!isFinite(n)) return esc(v);
+    if(n >= 100000000) return (n/100000000).toFixed(1).replace(/\.0$/,'') + ' 亿';
+    if(n >= 10000) return (n/10000).toFixed(1).replace(/\.0$/,'') + ' 万';
+    return String(n);
+  }
+  function hhmm(iso){
+    if(!iso) return '';
+    var t = String(iso).replace('T',' ');
+    var m = t.match(/(\d{2}:\d{2})/);
+    return m ? m[1] : '';
+  }
+
+  function itemHTML(it, i){
+    var tag = it.label ? '<span class="hot-tag">' + esc(it.label) + '</span>' : '';
+    var hvTxt = '';
+    if(it.hot_value !== undefined && it.hot_value !== null && it.hot_value !== ''){
+      hvTxt = '热度 ' + num(it.hot_value);
+    } else if(it.answer_count){
+      hvTxt = num(it.answer_count) + ' 个回答';
+    } else if(it.follower_count){
+      hvTxt = num(it.follower_count) + ' 人关注';
+    }
+    var ex = it.excerpt ? esc(it.excerpt).slice(0, 60) : '';
+    return '<a class="hot-it" href="' + esc(it.url || '#') + '" target="_blank" rel="noopener">' +
+      '<span class="hot-rk">' + (it.rank || (i+1)) + '</span>' +
+      '<span class="hot-tx"><b>' + tag + esc(it.title) + '</b>' +
+      (hvTxt ? '<div class="hot-hv">' + hvTxt + '</div>' : '') +
+      (ex ? '<div class="hot-hv">' + ex + '</div>' : '') +
+      '</span></a>';
+  }
+
+  function render(d){
+    var grid = document.getElementById('hotGrid');
+    if(!grid) return;
+    var total = 0, html = '';
+    for(var k = 0; k < BOARDS.length; k++){
+      var key = BOARDS[k][0], name = BOARDS[k][1], color = BOARDS[k][2];
+      var b = (d.boards && d.boards[key]) || {};
+      var items = b.items || [];
+      total += items.length;
+      var body = '';
+      if(items.length){
+        for(var i = 0; i < items.length; i++) body += itemHTML(items[i], i);
+      } else {
+        body = '<div class="hot-empty">' + esc(b.error ? ('暂时取不到：' + b.error) : '暂无数据') + '</div>';
+      }
+      html += '<div class="hot-bd">' +
+        '<div class="hot-bd-hd">' +
+          '<span class="hot-dot" style="background:' + color + '"></span>' +
+          '<span class="hot-bd-name">' + esc(b.label || name) + '</span>' +
+          '<span class="hot-bd-meta">' + (items.length ? items.length + ' 条' : '空') + '</span>' +
+        '</div>' + body + '</div>';
+    }
+    grid.innerHTML = html;
+    var msg = document.getElementById('hotMsg');
+    if(msg){
+      var t = hhmm(d.generated_at);
+      msg.textContent = '共 ' + total + ' 条' + (t ? ' · 抓取于 ' + t : '') +
+        (d.cached ? ' · 缓存（10 分钟内不重复抓）' : ' · 刚刚刷新') +
+        (curQ ? ' · 关键词：' + curQ : '');
+    }
+  }
+
+  function load(force, kw){
+    if(busy) return;
+    busy = true;
+    curQ = kw || '';
+    var msg = document.getElementById('hotMsg');
+    if(msg) msg.textContent = curQ ? ('正在按「' + curQ + '」重抓…') : '正在抓取 6 个平台热榜…';
+    var url = '/api/hot?force=' + (force ? 1 : 0) + (curQ ? '&q=' + encodeURIComponent(curQ) : '');
+    fetch(url).then(function(r){ return r.json(); }).then(function(d){
+      busy = false;
+      if(!d || d.ok === false){
+        if(msg) msg.textContent = '抓取失败：' + ((d && d.error) || '接口没返回数据');
+        return;
+      }
+      loaded = true;
+      render(d);
+    }).catch(function(e){
+      busy = false;
+      if(msg) msg.textContent = '抓取失败：' + (e && e.message ? e.message : e);
+    });
+  }
+
+  function bind(){
+    var q = document.getElementById('hotQ');
+    var c = document.getElementById('hotClear');
+    var r = document.getElementById('hotRefresh');
+    if(q) q.addEventListener('keydown', function(e){
+      if(e.key === 'Enter') load(true, q.value.trim());
+    });
+    if(c) c.addEventListener('click', function(){
+      if(q) q.value = '';
+      load(true, '');
+    });
+    if(r) r.addEventListener('click', function(){
+      load(true, q ? q.value.trim() : '');
+    });
+  }
+
+  window.hotInit = function(){
+    bind();
+    if(!loaded) load(false, '');
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+</script>
+<style id="ui-apple">
+/* ==========================================================================
+   Apple pale skin for 新媒体创作总控台
+   Built from the apple-design skill: references/tokens.md + references/web-build.md
+   Look: macOS-like on wide viewports, iOS-like below 900px (skill suggestion).
+   Palette: pale / low-saturation; every text pair verified >= 4.5:1.
+   Values variant of assets/apple-style.css, accent retinted to the product's
+   pale blue. Semantic names kept (--label, --bg-grouped ...) where they exist.
+   ========================================================================== */
+
+/* ---------- Tokens ---------- */
+:root{
+  color-scheme: light;
+
+  /* pale surfaces */
+  --bg:#FAFAFC;              /* systemBackground, pale canvas */
+  --card:#FFFFFF;            /* secondarySystemGroupedBackground */
+  --soft:#F7F8FB;            /* subtle fill */
+  --soft2:#F1F3F8;
+  --line:#EDEFF4;            /* separator, pale */
+  --line-strong:#E2E6EE;
+
+  /* text */
+  --ink:#1C1F24;             /* label 15.85:1 on canvas */
+  --sub:#5F6673;             /* secondary label 5.35:1 on canvas */
+  --faint:#6E7787;
+
+  /* accent: pale tint fill + readable ink */
+  --blue:#2B62D9;            /* accent-text 5.45:1 on white, 4.90:1 on tint */
+  --blue-d:#234FBE;
+  --blue-l:#EDF3FF;
+  --blue-tint:#E3EDFF;
+
+  /* semantics kept pale */
+  --red:#B83248; --red-l:#FDEEF1;
+  --amber:#8A6D1F; --amber-l:#FBF7EA;
+
+  /* v2 token aliases used across the app */
+  --c-line:#EDEFF4; --c-line-strong:#E2E6EE;
+  --c-surface:#FFFFFF; --c-canvas:#FAFAFC; --c-subtle:#F7F8FB;
+  --c-ink:#1C1F24; --c-ink-2:#3C434F; --c-sub:#5F6673; --c-faint:#6E7787;
+
+  --r-card:14px; --r-ctl:10px; --r-chip:999px;
+  --sh-card:0 1px 2px rgba(16,24,40,.04), 0 8px 22px -14px rgba(24,40,72,.18);
+  --sh-lift:0 10px 28px -16px rgba(24,40,72,.26);
+
+  /* motion: skill suggestion 0.32/0.72/0/1, 0.34s */
+  --tr:.34s cubic-bezier(.32,.72,0,1);
+
+  /* Apple: system font stack only, no embedded fonts (typography.md > Using system fonts) */
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --serif:var(--font);
+
+  /* Apple semantic aliases (color.md > Specifications > System colors) */
+  --bg-2:#F7F8FB; --bg-grouped:#FAFAFC; --bg-cell:#FFFFFF; --bg-elevated:#F7F8FB;
+  --label:#1C1F24; --label-2:#5F6673; --label-3:rgba(60,60,67,.30); --label-4:rgba(60,60,67,.18);
+  --placeholder:#646C7A; --separator:rgba(60,60,67,.12);
+  --fill:rgba(120,120,128,.16); --fill-2:rgba(120,120,128,.10);
+  --accent:#2B62D9; --accent-fill:#3B6FD4; --accent-text:#2B62D9;
+  --gray:#8A93A3;
+}
+
+/* ---------- Typography: macOS-like scale ---------- */
+body{
+  font-family:var(--font) !important;
+  font-size:14px; line-height:1.68; letter-spacing:.01em;
+  color:var(--ink) !important;
+  background:var(--bg) !important;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* Headline 17pt / Title 22pt, system font, tight tracking (typography.md > Using system fonts) */
+h1,.secwrap>h2,.card h2,.panel-h{
+  font-family:var(--font) !important;
+  letter-spacing:-.2px !important;
+  font-weight:600 !important;
+  color:var(--ink) !important;
+}
+h1{font-size:17px !important;line-height:1.3 !important;letter-spacing:-.1px !important}
+.secwrap>h2,.card h2{font-size:17px !important;line-height:1.35 !important}
+.card h2{font-size:16px !important}
+.panel-h{font-size:13px !important;letter-spacing:0 !important}
+.desc,.sub,.muted,.secwrap>.desc{color:var(--sub) !important;font-size:12.5px;line-height:1.7}
+.topbar .sub{color:var(--sub)}
+td,th{font-size:12px}
+
+/* ---------- Content layer: pale cards, hairline separators ---------- */
+.card,.v-card,.topic-card,#secHome .v-card{
+  background:#FFFFFF !important;
+  border:1px solid #EDF0F5 !important;
+  border-radius:var(--r-card) !important;
+  box-shadow:var(--sh-card) !important;
+}
+.card .card,.card .panel{
+  background:#F8F9FC !important;border-color:#EFF1F6 !important;box-shadow:none !important;
+}
+.topic-card:hover{border-color:#D7E2F6 !important;box-shadow:var(--sh-lift) !important}
+.topic-card .reason{background:#F7F9FD !important;color:#3C434F !important}
+.topic-card .idx{background:#F4F7FD !important;color:#5F6673 !important}
+
+/* ---------- Navigation layer: segmented control + glass (materials.md > Liquid Glass) ---------- */
+.topbar{
+  background:rgba(250,250,252,.82) !important;
+  -webkit-backdrop-filter:saturate(1.6) blur(18px);
+  backdrop-filter:saturate(1.6) blur(18px);
+  border-bottom:1px solid rgba(60,60,67,.10) !important;
+}
+.topbar .logo{
+  background:linear-gradient(180deg,#F2F6FF,#E4EDFF) !important;
+  color:#2B62D9 !important;
+  box-shadow:inset 0 0 0 1px rgba(43,98,217,.14);
+}
+.side{
+  background:rgba(120,128,145,.10) !important;
+  border:1px solid rgba(60,60,67,.06) !important;
+  border-radius:var(--r-chip) !important;
+  box-shadow:none !important;
+  padding:4px;
+}
+.side .nav-item{
+  border-radius:var(--r-chip) !important;
+  height:34px;padding:0 14px;font-size:13px;font-weight:500;
+  color:#4B5261 !important;transition:all var(--tr);
+}
+.side .nav-item:hover{background:rgba(255,255,255,.7) !important;color:var(--ink) !important}
+.side .nav-item.active{
+  background:#FFFFFF !important;color:var(--ink) !important;font-weight:600 !important;
+  box-shadow:0 1px 2px rgba(16,24,40,.10),0 0 0 .5px rgba(60,60,67,.06) !important;
+}
+.side .nav-item.active svg{color:var(--blue)}
+/* The old design parked this tab rail with position:fixed inside the empty
+   186px gutter on the left of the content column. With a real sidebar that
+   gutter is gone, so the rail went off-screen (x:-46) and both 选题灵感 and
+   内容制作 lost their visible tabs. It becomes an in-flow segmented strip
+   inside the content column at every width. */
+.split>.tabs{
+  position:static !important;left:auto !important;top:auto !important;right:auto !important;
+  width:auto !important;max-width:100% !important;height:auto !important;
+  flex-direction:row !important;flex-wrap:nowrap !important;
+  gap:6px !important;margin:0 0 16px !important;padding:4px !important;
+  border-radius:12px !important;background:var(--soft2) !important;
+  border:1px solid var(--line) !important;
+  overflow-x:auto !important;overflow-y:hidden !important;
+  z-index:auto !important;box-shadow:none !important;
+}
+.split>.tabs .tab{
+  flex:0 0 auto !important;width:auto !important;min-height:32px !important;
+  padding:0 14px !important;font-size:13px !important;line-height:32px !important;
+  border-radius:9px !important;white-space:nowrap !important;
+  justify-content:center !important;text-align:center !important;
+  color:#4B5261 !important;font-weight:500 !important;
+}
+.split>.tabs .tab.active{
+  background:#FFFFFF !important;color:var(--blue) !important;font-weight:600 !important;
+  box-shadow:0 1px 2px rgba(16,24,40,.10) !important;
+}
+.split>.tabs .tab.active span{color:var(--blue) !important}
+.split>.tabs .tab span{margin-left:4px;font-size:12px}
+
+/* Same story inside the embedded dashboard: its six views lived in a
+   position:fixed rail parked in the old left gutter, so with the sidebar
+   in place they rendered at x:-46 and nobody could switch views by mouse.
+   Reflow that rail into an in-flow segmented strip above the content. */
+#dashApp .dz-shell{display:block !important}
+#dashApp .dz-side{
+  position:static !important;left:auto !important;top:auto !important;right:auto !important;
+  width:auto !important;max-width:100% !important;height:auto !important;
+  padding:0 !important;margin:0 0 16px !important;
+  background:transparent !important;border:0 !important;
+  z-index:auto !important;overflow:visible !important;
+}
+#dashApp .dz-side .nav{
+  display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;
+  gap:6px !important;padding:4px !important;margin:0 !important;
+  background:var(--soft2) !important;border:1px solid var(--line) !important;
+  border-radius:12px !important;overflow-x:auto !important;overflow-y:hidden !important;
+}
+#dashApp .dz-side .nav button{
+  width:auto !important;flex:0 0 auto !important;min-height:32px !important;
+  padding:0 13px !important;border-radius:9px !important;
+  border:1px solid transparent !important;background:transparent !important;
+  font-size:13px !important;line-height:30px !important;white-space:nowrap !important;
+  display:flex !important;align-items:center !important;justify-content:center !important;
+  gap:6px !important;text-align:center !important;color:#4B5261 !important;font-weight:500 !important;
+}
+#dashApp .dz-side .nav button:hover{background:#FFFFFF !important;color:var(--blue) !important}
+#dashApp .dz-side .nav button.on{
+  background:#FFFFFF !important;border-color:transparent !important;
+  color:var(--blue) !important;font-weight:600 !important;
+  box-shadow:0 1px 2px rgba(16,24,40,.10) !important;
+}
+#dashApp .dz-side .nav button .ico{
+  display:inline-block !important;width:14px !important;height:14px !important;
+  flex:0 0 14px !important;opacity:.75;
+}
+#dashApp .dz-side .nav button.on .ico{opacity:1}
+#dashApp .dz-main{padding:0 !important}
+
+/* ---------- Controls: pale fills, one prominent action per view ---------- */
+.btn{
+  height:34px;padding:0 14px;border-radius:var(--r-ctl);
+  border:1px solid rgba(60,60,67,.12) !important;
+  background:#FFFFFF !important;color:#3C434F !important;
+  font-weight:500;box-shadow:0 1px 1.5px rgba(16,24,40,.04);
+  transition:all var(--tr);
+}
+.btn:hover{background:#F6F7FA !important;border-color:rgba(60,60,67,.18) !important;color:var(--ink) !important;transform:none}
+.btn:active{background:#F1F3F8 !important;transform:none}
+.btn:focus-visible{outline:none;box-shadow:0 0 0 3.5px rgba(43,98,217,.22) !important}
+.btn-blue{
+  background:var(--blue-l) !important;border-color:#D8E4FF !important;color:var(--blue) !important;
+  font-weight:600;box-shadow:none !important;
+}
+.btn-blue:hover{background:var(--blue-tint) !important;border-color:#C4D8FF !important}
+.btn-ghost{background:#FFFFFF !important;border-color:rgba(60,60,67,.12) !important;color:var(--blue) !important}
+.btn-ghost:hover{background:#F6F9FF !important;border-color:#D8E4FF !important}
+.btn-red{background:var(--red-l) !important;border-color:#F7DCE1 !important;color:var(--red) !important;box-shadow:none !important}
+.btn-red:hover{background:#FBE2E7 !important}
+.btn-sm{height:30px;min-height:30px;border-radius:9px;font-size:12.5px;padding:0 12px}
+.btn-borrow,.btn-mkimg{
+  border-color:#EBD3D8 !important;background:#fff !important;color:var(--red) !important;border-radius:9px;
+}
+.btn-borrow:hover,.btn-mkimg:hover{background:var(--red-l) !important;color:var(--red) !important}
+
+/* fields: filled pale, 2px focus ring (text-fields.md) */
+input,select,textarea{
+  border:1px solid rgba(60,60,67,.12) !important;
+  background:#FFFFFF !important;color:var(--ink) !important;
+  border-radius:var(--r-ctl);
+}
+input::placeholder,textarea::placeholder{color:#646C7A !important}
+input:focus,select:focus,textarea:focus{
+  border-color:#9DBBF5 !important;
+  box-shadow:0 0 0 3.5px rgba(43,98,217,.16) !important;
+  outline:0 !important;
+}
+.hot-q{border-radius:10px !important;background:#F7F8FB !important;border-color:transparent !important}
+.hot-q:focus{background:#fff !important;border-color:#9DBBF5 !important}
+
+/* chinese pills / chips */
+.chip{background:#F7F8FB !important;border-color:#E9ECF3 !important;color:var(--sub) !important;border-radius:var(--r-chip)}
+
+/* ---------- Lists and tables (lists-and-tables.md) ---------- */
+table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+th{
+  background:#F8F9FB !important;color:var(--sub) !important;font-weight:600 !important;
+  font-size:11.5px !important;letter-spacing:.02em;border-bottom:1px solid var(--line-strong) !important;
+}
+td{border-bottom:1px solid #F1F3F8 !important;color:#3C434F !important}
+tbody tr:hover td{background:#FAFBFE !important}
+tbody td:first-child{color:var(--ink) !important}
+
+/* ---------- Section rhythm: 4/8/12/16/20/24/32 spacing scale ---------- */
+.secwrap{margin-top:20px}
+.card{padding:20px}
+.card-grid{gap:14px}
+.layout{padding:0 20px}
+
+/* ---------- Home tiles ---------- */
+#secHome .v-card{padding:16px 18px !important}
+#secHome .v-e{
+  border:1px solid #EDF0F5 !important;border-radius:10px !important;
+  color:#3C434F !important;font-weight:500;background:#FCFDFF;
+  transition:all var(--tr);
+}
+#secHome .v-e:hover{background:var(--blue-l) !important;border-color:#D8E4FF !important;color:var(--blue) !important}
+#secHome .v-e.red:hover{background:var(--red-l) !important;border-color:#F7DCE1 !important;color:var(--red) !important}
+
+/* ---------- Hot board: match pale surfaces ---------- */
+#secHot .hot-bd{background:#fff !important;border-color:#EDF0F5 !important;border-radius:14px !important}
+#secHot .hot-bd-hd{border-bottom-color:#F1F3F8 !important}
+#secHot .hot-it:hover{background:#FAFBFE !important}
+#secHot .hot-tag{background:var(--red-l) !important;color:var(--red) !important}
+
+/* page headings that live inside a card follow the same Title 2 as the rest */
+#secHot .hot-title{font-size:22px !important;font-weight:600 !important;letter-spacing:-.4px !important;line-height:1.3}
+#secHot .hot-sub{font-size:13px !important;line-height:1.65 !important;color:var(--sub) !important;margin-top:8px !important;max-width:76ch}
+
+/* ---------- Status: never colour alone (accessibility.md) ---------- */
+.sync-badge{background:#F7F8FB !important;border-color:#E9ECF3 !important;color:var(--sub) !important}
+
+/* ---------- Motion: honour reduced motion ---------- */
+*,*::before,*::after{transition-timing-function:cubic-bezier(.32,.72,0,1)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;scroll-behavior:auto !important}
+}
+
+/* ---------- Adapt by width, not device (layout.md > Adaptability) ---------- */
+@media (max-width:1180px){
+  .layout{padding:0 16px}
+}
+@media (max-width:900px),(pointer:coarse){
+  .btn{min-height:44px}
+  .btn-sm{min-height:40px;height:auto;padding:0 14px}
+  .side{width:100%;justify-content:flex-start;overflow-x:auto}
+  .side .nav-item{min-height:44px;padding:0 16px;white-space:nowrap}
+}
+
+/* the toolbar is a flex row: without flex:0 0 auto the search pill gets
+   squeezed to ~70px and the placeholder is unreadable */
+.topbar-tools .search{
+  flex:0 0 auto !important;width:176px !important;min-width:176px !important;
+  height:32px !important;padding:0 12px !important;border-radius:999px !important;
+  background:rgba(255,255,255,.9) !important;border:1px solid var(--line-strong) !important;
+  box-sizing:border-box !important;
+}
+.topbar-tools .search:focus-within{border-color:var(--blue) !important;box-shadow:0 0 0 3px rgba(43,98,217,.12) !important}
+.topbar-tools .search input{min-width:0;width:100%;font-size:13px !important}
+
+/* ==========================================================================
+   Pale palette for the app's own skin picker.
+   Every light skin keeps its hue but drops to a pale tint; only "night"
+   stays dark and gets a guard below so the pale component rules do not
+   paint white boxes on a dark canvas.
+   ========================================================================== */
+body:not([data-skin]),body[data-skin="apple"],body[data-skin="ocean"]{
+  --blue:#2B62D9; --blue-d:#234FBE; --blue-l:#EDF3FF; --blue-tint:#E3EDFF;
+  --bg:#FAFAFC; --card:#FFFFFF; --line:#EDEFF4; --ink:#1C1F24; --sub:#5F6673;
+  --c-line:#EDEFF4; --c-line-strong:#E2E6EE; --c-surface:#FFFFFF; --c-canvas:#FAFAFC;
+  --c-subtle:#F7F8FB; --c-ink:#1C1F24; --c-ink-2:#3C434F; --c-sub:#5F6673;
+}
+body[data-skin="jade"]{
+  --blue:#2A7A6C; --blue-d:#1F6257; --blue-l:#EDF7F4; --blue-tint:#E0F0EB;
+  --bg:#F9FBFA; --card:#FFFFFF; --line:#EAF0EE; --ink:#1B2320; --sub:#5C6B66;
+  --c-line:#EAF0EE; --c-surface:#FFFFFF; --c-canvas:#F9FBFA; --c-subtle:#F5F9F7;
+  --c-ink:#1B2320; --c-ink-2:#39443F; --c-sub:#5C6B66;
+}
+body[data-skin="sunset"]{
+  --blue:#9A5626; --blue-d:#7E451D; --blue-l:#FCF3EA; --blue-tint:#F8E8D9;
+  --bg:#FCFAF6; --card:#FFFFFF; --line:#F0EAE1; --ink:#221C16; --sub:#6D6156;
+  --c-line:#F0EAE1; --c-surface:#FFFFFF; --c-canvas:#FCFAF6; --c-subtle:#FAF6F0;
+  --c-ink:#221C16; --c-ink-2:#463D34; --c-sub:#6D6156;
+}
+body[data-skin="violet"]{
+  --blue:#6558C4; --blue-d:#5144A8; --blue-l:#F1EFFC; --blue-tint:#E7E3F8;
+  --bg:#FBFAFD; --card:#FFFFFF; --line:#EEEBF7; --ink:#1D1A28; --sub:#5E5871;
+  --c-line:#EEEBF7; --c-surface:#FFFFFF; --c-canvas:#FBFAFD; --c-subtle:#F7F5FC;
+  --c-ink:#1D1A28; --c-ink-2:#3B3650; --c-sub:#5E5871;
+}
+
+/* night guard: keep the dark palette legible */
+body[data-skin="night"]{--bg:#111419;--card:#1A1E25;--line:#2B313A;--ink:#E3E7ED;--sub:#96A0AC;
+  --blue:#5B9BDB;--blue-d:#7FB2E6;--blue-l:#1B2530;--blue-tint:#22303F}
+body[data-skin="night"] .card,
+body[data-skin="night"] .topic-card,
+body[data-skin="night"] #secHome .v-card{background:#1A1E25 !important;border-color:#2B313A !important}
+body[data-skin="night"] .card .card,
+body[data-skin="night"] .card .panel{background:#1F242C !important;border-color:#2B313A !important}
+body[data-skin="night"] .topbar{background:rgba(17,20,25,.86) !important;border-bottom-color:#2B313A !important}
+body[data-skin="night"] .side{background:rgba(120,128,145,.18) !important;border-color:#2B313A !important}
+body[data-skin="night"] .side .nav-item{color:#A7B0BC !important}
+body[data-skin="night"] .side .nav-item.active{background:#2B313A !important;color:#E3E7ED !important}
+body[data-skin="night"] .btn{background:#1A1E25 !important;border-color:#2B313A !important;color:#D5DBE3 !important}
+body[data-skin="night"] .btn-blue{background:#1E3358 !important;border-color:#2C4570 !important;color:#8FBBF0 !important}
+body[data-skin="night"] .btn-ghost{background:#1A1E25 !important;border-color:#2B313A !important;color:#8FBBF0 !important}
+body[data-skin="night"] input,
+body[data-skin="night"] select,
+body[data-skin="night"] textarea{background:#161A20 !important;border-color:#2B313A !important;color:#E3E7ED !important}
+body[data-skin="night"] th{background:#1F242C !important;color:#96A0AC !important;border-bottom-color:#2B313A !important}
+body[data-skin="night"] td{color:#C8CFD9 !important;border-bottom-color:#232A33 !important}
+body[data-skin="night"] tbody tr:hover td{background:#1F242C !important}
+body[data-skin="night"] .chip{background:#1F242C !important;border-color:#2B313A !important;color:#96A0AC !important}
+body[data-skin="night"] .sync-badge{background:#1F242C !important;border-color:#2B313A !important}
+body[data-skin="night"] #secHome .v-e{background:#1F242C !important;border-color:#2B313A !important;color:#C8CFD9 !important}
+body[data-skin="night"] #secHot .hot-bd{background:#1A1E25 !important;border-color:#2B313A !important}
+
+/* ==========================================================================
+   Structure pass: macOS-like app shell.
+   Wide (>=901px): left sidebar with the eight destinations, a glass toolbar
+   carrying the page title and the tools, content column centred with generous
+   margins. Narrow keeps one top bar and scrolls the destinations sideways
+   (layout.md > Adaptability; 900px is a skill suggestion).
+   Selectors are written as .topbar .side / .topbar .side .nav-item on purpose:
+   the legacy shell styles the same nodes with that weight, and this armour
+   keeps the sidebar from collapsing to zero width.
+   ========================================================================== */
+@media (min-width:901px){
+  body{
+    display:grid !important;
+    grid-template-columns:248px minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    grid-template-areas:"side main";
+    min-height:100vh;
+    background:var(--bg) !important;
+  }
+  .topbar{display:contents !important}
+  .topbar.nav-hidden{transform:none !important;opacity:1 !important;pointer-events:auto !important}
+
+  /* the toolbar strip is gone (2026-12-11, user request): the page title and
+     the search / status cluster move into the content flow so nothing is lost
+     while the fixed 56px band stops eating vertical space */
+  body::before{display:none !important}
+
+  .tb-head{
+    display:flex !important;align-items:center !important;gap:12px !important;
+    margin:0 0 18px !important;min-width:0;
+  }
+  .tb-head h1{
+    font-size:20px !important;font-weight:600 !important;letter-spacing:-.35px !important;
+    margin:0 !important;line-height:1.25 !important;flex:0 0 auto;
+  }
+  .tb-head .tb-sub{
+    font-size:12.5px !important;color:var(--sub) !important;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+  }
+  .topbar-tools{
+    margin-left:auto !important;display:flex;align-items:center;gap:10px;
+    position:static !important;height:auto !important;padding:0 !important;
+    z-index:auto !important;flex:0 0 auto;
+  }
+
+  /* sidebar */
+  .topbar .side{
+    grid-area:side !important;grid-column:1 !important;grid-row:1 / span 2 !important;
+    justify-self:stretch !important;align-self:stretch !important;
+    position:sticky !important;top:0;z-index:50;
+    height:100vh;width:auto !important;max-width:none !important;min-width:0;
+    overflow-y:auto;
+    display:flex !important;flex-direction:column !important;align-items:stretch !important;
+    gap:2px;padding:16px 12px !important;
+    background:#F7F8FB !important;border:0 !important;border-right:1px solid #ECEEF4 !important;
+    border-radius:0 !important;box-shadow:none !important;
+  }
+  .topbar .side .nav-item{
+    display:flex;justify-content:flex-start;align-items:center;gap:10px;
+    height:36px;padding:0 12px !important;border-radius:10px !important;
+    font-size:13.5px !important;font-weight:500;color:#3C434F !important;
+    background:transparent !important;box-shadow:none !important;white-space:nowrap;
+  }
+  .topbar .side .nav-item svg{width:18px;height:18px;flex:0 0 18px;color:#7E8798}
+  .topbar .side .nav-item:hover{background:rgba(120,128,145,.12) !important;color:var(--ink) !important}
+  .topbar .side .nav-item:hover svg{color:#4B5261}
+  .topbar .side .nav-item.active{background:rgba(43,98,217,.10) !important;color:var(--blue) !important;font-weight:600 !important}
+  .topbar .side .nav-item.active svg{color:var(--blue)}
+  .sb-brand{
+    display:flex;align-items:center;gap:10px;padding:2px 8px 14px;margin-bottom:8px;
+    border-bottom:1px solid #ECEEF4;
+  }
+  .sb-logo{
+    width:32px;height:32px;flex:0 0 32px;border-radius:9px;color:var(--blue);
+    background:linear-gradient(180deg,#F2F6FF,#E4EDFF);box-shadow:inset 0 0 0 1px rgba(43,98,217,.14);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .sb-logo svg{width:18px;height:18px}
+  .sb-name{font-size:13.5px;font-weight:600;line-height:1.25;letter-spacing:-.1px}
+  .sb-name span{display:block;font-size:11px;font-weight:400;color:var(--sub);letter-spacing:0}
+  .sb-foot{margin-top:auto;padding:12px 10px 4px;font-size:11px;color:#8A93A3;border-top:1px solid #ECEEF4}
+
+  /* sidebar collapse (user request 2026-12-11): a chevron in the brand row
+     folds the rail down to icons; body.side-collapsed keeps the width in sync */
+  #sbToggle{
+    margin-left:auto;flex:0 0 26px;width:26px;height:26px;border-radius:8px;
+    border:1px solid #E6E9F0;background:#FFFFFF;color:#6B7280;
+    display:grid;place-items:center;cursor:pointer;padding:0;
+    transition:background var(--tr),color var(--tr),border-color var(--tr);
+  }
+  #sbToggle:hover{background:#fff;color:var(--blue);border-color:#CFDCF3;box-shadow:0 1px 2px rgba(16,24,40,.10)}
+  #sbToggle svg{width:15px;height:15px;transition:transform var(--tr)}
+  body.side-collapsed{grid-template-columns:68px minmax(0,1fr) !important}
+  body.side-collapsed .topbar .side{padding:16px 8px !important;align-items:center}
+  body.side-collapsed .sb-brand{
+    flex-direction:column;gap:8px;padding:2px 0 12px;margin-bottom:8px;justify-content:center;
+  }
+  body.side-collapsed .sb-name,
+  body.side-collapsed .sb-foot,
+  body.side-collapsed .nv-t{display:none !important}
+  body.side-collapsed #sbToggle{margin:0 auto}
+  body.side-collapsed #sbToggle svg{transform:rotate(180deg)}
+  body.side-collapsed .topbar .side .nav-item{
+    justify-content:center !important;padding:0 !important;width:44px;margin:0 auto;gap:0;
+  }
+  body.side-collapsed .topbar .side .nav-item svg{width:20px;height:20px;flex:0 0 20px}
+
+  /* content column */
+  .layout{
+    grid-area:main !important;grid-column:2 !important;grid-row:1 !important;
+    max-width:none !important;margin:0 !important;min-height:0 !important;
+    padding:22px 32px 64px !important;display:block !important;
+  }
+  /* the old reading-column gutters (186px each side) starved every section
+     of width; the shell padding is the only gutter now */
+  .main{max-width:1120px;margin:0 auto;width:100%;padding-left:0 !important;padding-right:0 !important}
+
+  /* page-level type: Title 2 for the section, 13px secondary */
+  .secwrap>h2{font-size:22px !important;font-weight:600 !important;letter-spacing:-.4px !important;
+    line-height:1.3 !important;margin:6px 0 8px !important}
+  .secwrap>h2 svg{width:20px !important;height:20px !important;flex:0 0 20px !important;color:var(--blue)}
+  .secwrap>.desc{font-size:13px !important;line-height:1.65 !important;color:var(--sub) !important;
+    max-width:72ch;margin:0 0 22px !important}
+  .secwrap{margin-top:0}
+  .card{margin-bottom:16px}
+
+  /* the home page used to hide the whole bar and run full-bleed; with a
+     persistent sidebar it becomes an ordinary page inside the content column */
+  body.nav-home .topbar{display:contents !important}
+  body.nav-home #sideNav{display:flex !important}
+  body.nav-home .layout{max-width:none !important;padding:22px 32px 64px !important}
+  body.nav-home .main{max-width:1120px !important;width:100% !important;margin:0 auto;padding-left:0 !important;padding-right:0 !important}
+  body.nav-home #secHome{padding-left:0 !important;padding-right:0 !important}
+  /* the cockpit canvas keeps its own height model; only its duplicated
+     headline and right-aligned status row are touched here */
+  body.nav-home #secHome .v{height:calc(100vh - 94px) !important}
+  /* the sidebar brand and the toolbar title already name the place, so the
+     duplicated headline text inside the home canvas is dropped — but ONLY the
+     text: #hpDate lives in that same node and must stay visible (regression
+     fix 2026-12-11). font-size:0 hides the label, the span keeps its own size. */
+  body.nav-home #secHome .v-brand{font-size:0 !important;letter-spacing:0 !important;display:block !important}
+  body.nav-home #secHome .v-brand span{
+    font-size:11.5px !important;margin-left:0 !important;color:var(--sub) !important;
+    font-weight:400 !important;letter-spacing:.2px !important;
+  }
+}
+
+/* Narrow: one column, destinations scroll sideways under the title.
+   The home canvas keeps its own fixed-height cockpit rules here: forcing
+   height:auto on a narrow viewport collapsed its grid rows and made the
+   cards overlap, so only the shell is restyled at this width. */
+@media (max-width:900px){
+  body{display:block !important}
+  .topbar{display:flex !important;flex-wrap:wrap;gap:6px;padding:10px 12px !important;height:auto}
+  /* the title row now lives inside the content column at every width */
+  .tb-head{
+    display:flex !important;flex-wrap:wrap;align-items:center !important;gap:8px 10px !important;
+    margin:0 0 12px !important;
+  }
+  .tb-head h1{font-size:17px !important;margin:0 !important;flex:0 0 auto}
+  .tb-head .tb-sub{display:none !important}
+  .tb-head .topbar-tools{margin-left:auto !important;display:flex;align-items:center;gap:8px;padding:0 !important}
+  .topbar .side{
+    order:3;width:100%;display:flex !important;flex-direction:row !important;
+    overflow-x:auto;gap:4px;padding:4px !important;height:auto;
+    position:static !important;border:0 !important;background:transparent !important;
+    justify-self:auto !important;align-self:auto !important;
+  }
+  .topbar .side .nav-item{height:36px;padding:0 12px !important;border-radius:999px !important;white-space:nowrap;gap:7px}
+  .sb-brand,.sb-foot{display:none !important}
+  .layout{padding:10px 0 56px !important;max-width:none !important}
+  .main{padding-left:16px !important;padding-right:16px !important;max-width:none !important}
+  body::before{display:none}
+  body.nav-home .topbar{display:flex !important}
+  body.nav-home #sideNav{display:flex !important}
+  body.nav-home #secHome .v-brand{font-size:0 !important;letter-spacing:0 !important;display:block !important}
+  body.nav-home #secHome .v-brand span{
+    font-size:11.5px !important;margin-left:0 !important;color:var(--sub) !important;
+    font-weight:400 !important;letter-spacing:.2px !important;
+  }
+  body.nav-home .main{padding-left:16px !important;padding-right:16px !important}
+  /* the cockpit rows are flex-proportioned for a 100vh canvas; on a phone the
+     proportions squeeze the cards until the text is clipped, so the rows fall
+     back to their content height and the page simply scrolls */
+  body.nav-home #secHome .v{height:auto !important;gap:14px !important}
+  body.nav-home #secHome .v-row1,
+  body.nav-home #secHome .v-row3,
+  body.nav-home .r-wrap{height:auto !important;flex:none !important;grid-template-rows:auto !important}
+  body.nav-home #secHome .v-card{height:auto !important;min-height:0 !important}
+  body.nav-home #secHome .v-chart{min-height:120px !important}
+}
+
+/* Phones: the topic card is a flex row of thumb + index + title + actions;
+   below 620px the action cluster squeezed the title into one character per
+   line. Let the title take a full line and the actions wrap underneath. */
+@media (max-width:620px){
+  .topic-card .row1{flex-wrap:wrap;row-gap:8px}
+  .topic-card .tt{flex:1 1 100% !important;min-width:0;white-space:normal;word-break:break-word}
+  .topic-card .row1>button{flex:0 0 auto}
+  .topic-card .tt a,.topic-card .tt span{white-space:normal}
+}
+
+/* ==========================================================================
+   2026-12-11 · 第二批打磨
+   目标：①收紧外壳留白 ②去掉“像命令行/像告警”的杂音 ③统一涨跌与危险色
+   ④压掉热榜与选题卡的无效行高 ⑤空态与滚动条收口
+   所有规则高权重写在最后，避免被上面的骨架规则反压。
+   ========================================================================== */
+
+/* ① 外壳收紧：侧栏 248→224、页边距 32→24、内容上限 1120→1360 */
+@media (min-width:901px){
+  body{grid-template-columns:224px minmax(0,1fr) !important}
+  body.side-collapsed{grid-template-columns:64px minmax(0,1fr) !important}
+  .topbar .side{padding:14px 10px !important}
+  .topbar .side .nav-item{padding:0 10px !important;font-size:13px !important;gap:9px}
+  .topbar .side .sb-brand{padding:2px 6px 12px !important}
+  .layout,body.nav-home .layout{padding:18px 24px 48px !important}
+  .main,body.nav-home .main{max-width:1360px !important}
+}
+
+/* ② 滚动条：6px 细圆角，浅灰，不再抢视线 */
+*::-webkit-scrollbar{width:8px;height:8px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{
+  background:#D8DCE4;border-radius:999px;
+  border:2px solid transparent;background-clip:padding-box;
+}
+*::-webkit-scrollbar-thumb:hover{background:#C3C9D4;background-clip:padding-box}
+
+/* ③ 发布日志：浅底等宽，替掉那块黑终端 */
+#secPublish .plog{
+  background:#FBFCFE !important;color:#3F4653 !important;
+  border:1px solid #E7EAF1 !important;border-radius:10px !important;
+  box-shadow:inset 0 1px 0 #fff !important;
+}
+#secPublish .plog:empty::before{content:"等待操作…";color:#98A1B0}
+
+/* ④ AI 能力标签：未配置用中性灰，红色只留给真故障 */
+#secAi .ai-cap{background:#F2F4F7 !important;color:#78808E !important}
+#secAi .ai-cap.on{background:#EAF6EF !important;color:#1B7A45 !important}
+#secAi .ai-cap.off{background:#F2F4F7 !important;color:#78808E !important}
+#secAi .ai-cap.off::before{content:"";width:5px;height:5px;border-radius:50%;
+  background:#B9C0CC;display:inline-block;margin-right:5px;vertical-align:1px}
+
+/* ⑤ 涨跌色统一成中文习惯：涨红、跌绿（此前 .up 有四份互相覆盖的定义） */
+.up,#dashApp .stat-card .net.up,#dashApp .kpi .up{color:#C33A32 !important}
+.down,#dashApp .stat-card .net.down,#dashApp .kpi .down{color:#1B7A45 !important}
+
+/* ⑥ 删除类动作不再与“查看”同色 */
+[data-del],[data-brief-del],[data-fav-del]{
+  color:#B42318 !important;border-color:#F0D5D2 !important;
+}
+[data-del]:hover,[data-brief-del]:hover,[data-fav-del]:hover{
+  background:#FEF3F2 !important;border-color:#EFC4BE !important;color:#912018 !important;
+}
+
+/* ⑦ 热榜条目：热度挪到标题右侧同行，条目矮 1/3 */
+#secHot .hot-it{padding:6px 0 !important;align-items:baseline !important}
+#secHot .hot-tx{
+  display:grid !important;grid-template-columns:minmax(0,1fr) auto !important;
+  column-gap:10px !important;row-gap:1px !important;align-items:baseline !important;
+}
+#secHot .hot-tx>b{grid-column:1;grid-row:1;min-width:0;font-weight:500;line-height:1.5}
+#secHot .hot-tx>.hot-hv:first-of-type{
+  grid-column:2;grid-row:1;margin:0 !important;white-space:nowrap;
+  font-size:10.5px !important;color:#98A1B0 !important;
+}
+#secHot .hot-tx>.hot-hv:last-of-type:not(:first-of-type){
+  grid-column:1 / -1;grid-row:2;margin:0 !important;font-size:11px !important;
+  color:#98A1B0 !important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+
+/* ⑧ 选题卡：右栏 210→248，chip 缩一号，六枚标签从三行压到两行 */
+@media (min-width:1280px){
+  .topic-card{grid-template-columns:minmax(0,1fr) 248px !important;column-gap:20px !important;row-gap:8px !important}
+  .topic-card>.meta{gap:5px !important}
+  .topic-card .chip{font-size:11.5px !important;padding:2px 8px !important}
+  .topic-card>.reason{font-size:12.5px !important;line-height:1.75 !important}
+}
+.topic-card{padding:12px 14px !important}
+.topic-card .tt{font-size:14.5px !important}
+
+/* ⑨ 发布页：左栏收窄并吸顶，右边长表单往下滚时账号区一直可见 */
+#secPublish .pg{grid-template-columns:280px minmax(0,1fr) !important;align-items:start !important}
+#secPublish .pg>div:first-child{position:sticky;top:16px}
+@media (max-width:960px){
+  #secPublish .pg{grid-template-columns:1fr !important}
+  #secPublish .pg>div:first-child{position:static}
+}
+
+/* ⑩ AI 设置的信息表：六项从单列摊成两列，右半边不再空着 */
+#secAi .ai-kv{
+  grid-template-columns:84px minmax(0,1.5fr) 84px minmax(0,1fr) !important;
+  gap:8px 18px !important;
+}
+
+/* ⑪ 空态：给一行灰字配一个淡图标，页面不再像没加载完 */
+#secPublish .pempty,.pempty{
+  color:#98A1B0 !important;
+}
+#secPublish .pempty::before{
+  content:"";display:block;width:22px;height:22px;margin:0 auto 8px;
+  border:1.5px dashed #CBD2DD;border-radius:7px;
+}
+
+/* ⑫ 卡片内标题竖条统一成 3×14、主色 */
+.card>h2::before,.v-card>h2::before,h2.metric-t::before{
+  width:3px !important;height:14px !important;border-radius:2px !important;
+}
+
+/* ⑬ 卡片内标题降级为“说明级”（此前 22px/600 与页面 h1 完全同级，
+   同名的“今日热榜”连着出现两遍，看着像没做完） */
+#secHot .hot-title{
+  font-size:13px !important;font-weight:600 !important;color:var(--sub) !important;
+  letter-spacing:0 !important;line-height:1.4 !important;
+}
+#secHot .hot-sub{
+  font-size:12px !important;line-height:1.7 !important;color:#8A93A3 !important;
+  margin-top:4px !important;max-width:60ch !important;
+}
+#secAi .ai-title{
+  font-size:13px !important;font-weight:600 !important;color:var(--sub) !important;letter-spacing:0;
+}
+#secAi .ai-sub{font-size:12px !important;line-height:1.7 !important;color:#8A93A3 !important;margin-top:4px !important}
+#secAi .ai-head{align-items:flex-start !important}
+
+/* ⑭ 内容制作：表单卡片之后的历史区吃掉剩余高度，不再留半屏白 */
+@media (min-width:901px){
+  #secCreate .secwrap,.secwrap[data-sec="create"]{min-height:0}
+  .hist-wrap{min-height:260px}
+}
+
+/* ⑮ 1080—1240 这一段是笔记本最常见宽度：首页在 1240 以下会重排成
+   “两列 + 洞察独占一行 + 平台三列”，需要的高度比一屏多，但 .v 还固定
+   calc(100vh-94px)，于是卡片被压到互相压字。这里把高度放开成内容高。 */
+@media (min-width:901px) and (max-width:1240px){
+  body.nav-home #secHome .v{
+    height:auto !important;min-height:calc(100vh - 94px) !important;gap:12px !important;
+  }
+  body.nav-home #secHome .v-row1,
+  body.nav-home #secHome .v-row3,
+  body.nav-home .r-wrap{
+    height:auto !important;flex:none !important;grid-template-rows:auto !important;
+  }
+  body.nav-home #secHome .v-card{height:auto !important;min-height:0 !important}
+  body.nav-home #secHome .v-chart{min-height:160px !important}
+  body.short #secHome .v{height:auto !important}
+}
+
+/* ⑯ 首页去掉「功能入口」：左侧导航已经列全 8 个目的地，这一格纯重复，
+   还把「近 7 天发布」挤到 1.45fr，列表标题全部截成「…」。
+   删掉后列表独占整行，改成 3 列 × 2 行，标题基本能读全。 */
+#secHome .v-row3{grid-template-columns:1fr !important}
+#secHome .v-rec-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+  gap:2px 26px !important;
+}
+@media (max-width:1240px){
+  #secHome .v-rec-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+}
+
+/* ⑰ 承接上一条：.v 高度放开后，.v-plats 的 flex:1 1 0 会把平台卡压成 0 高
+   （flex-basis 为 0，容器又是 auto 高度）。这里改回按内容撑开。 */
+@media (min-width:901px) and (max-width:1240px){
+  body.nav-home #secHome .v-plats{
+    flex:none !important;height:auto !important;min-height:0 !important;
+    grid-auto-rows:auto !important;row-gap:12px !important;
+  }
+  body.nav-home #secHome .v-plats>.v-card{min-height:132px}
+}
+
+/* ⑱ 数据洞察：原来 11px 正文 + 9px 标签，240px 宽里五条挤成一条灰带。
+   字号提一档，并把第一行的列宽重新分配，给最右一栏多 120px。 */
+#secHome .v-it{font-size:11.5px !important;line-height:1.7 !important;gap:9px !important;color:#3C434F !important}
+#secHome .v-it i{font-size:9.5px !important;padding:2px 6px !important;border-radius:5px !important;
+  background:#E7F0FB !important;color:#2F6395 !important}
+#secHome .v-it b{font-weight:700}
+@media (min-width:1241px){
+  #secHome .v-row1{grid-template-columns:minmax(0,1.1fr) minmax(0,1.16fr) minmax(0,.94fr) !important}
+}
+
+/* ⑲ 主按钮改成实心：浅底蓝字在页面上跟次级按钮没有区别，
+   「一键生成文章」「发布到选中账号」这类核心动作应该一眼找到。 */
+.btn-blue{
+  background:var(--blue) !important;border-color:var(--blue) !important;color:#FFFFFF !important;
+  font-weight:600 !important;box-shadow:0 1px 2px rgba(43,98,217,.20) !important;
+}
+.btn-blue:hover{
+  background:var(--blue-d) !important;border-color:var(--blue-d) !important;
+  box-shadow:0 2px 10px rgba(43,98,217,.26) !important;
+}
+.btn-blue:active{background:var(--blue-d) !important}
+
+/* ⑳ 发布页新增平台按钮：四个按钮等宽成 2×2，不再长短不一 */
+#secPublish .padd{
+  display:grid !important;grid-template-columns:1fr 1fr !important;gap:8px !important;
+}
+#secPublish .padd .btn{width:100% !important;justify-content:center;padding:0 6px !important}
+
+/* ㉑ AI 设置：键名不许换行（「文本来源」被挤成「文本来」） */
+#secAi .ai-kv b{white-space:nowrap !important}
+#secAi .ai-kv{grid-template-columns:92px minmax(0,1.5fr) 92px minmax(0,1fr) !important}
+
+/* ㉒ 空态那块虚线小方块太抽象，撤掉，只留文字 */
+#secPublish .pempty::before{content:none !important}
+
+/* ㉓ 内容制作：历史记录空态给个最小高度，卡片不再“下面虚” */
+#secCreate .card .empty,#secCreate #histList{min-height:0}
+.hist-empty{min-height:96px;display:flex;align-items:center}
+
+/* ㉔ 手机（<=620）首页：日期被挤成一字一行、状态条被裁到屏幕外。
+   这一段把驾驶舱改成单列、状态条允许换行、日期保持一行。 */
+@media (max-width:620px){
+  #secHome .v-row1,
+  #secHome .v-plats,
+  #secHome .v-row3{display:grid !important;grid-template-columns:minmax(0,1fr) !important}
+  /* .v-ins 在 <1240 是 span 2，单列模板下会硬造出第二个 0px 隐式列，
+     把发布包和粉丝卡各自压成一条窄带 —— 这里撤掉跨度 */
+  #secHome .v-ins{grid-column:auto !important}
+  body.nav-home #secHome .v-bar{flex-wrap:wrap !important;gap:8px 10px !important}
+  body.nav-home #secHome .v-brand{white-space:nowrap !important;font-size:11.5px !important;
+    letter-spacing:0 !important;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  body.nav-home #secHome .v-brand>span{font-size:11.5px !important}
+  body.nav-home #secHome .v-status{flex-wrap:wrap !important;gap:6px !important}
+  body.nav-home #secHome .v-plats>.v-card{min-height:120px}
+  body.nav-home #secHome .v-plats{grid-auto-rows:auto !important}
+  body.nav-home #secHome .v{overflow-x:hidden}
+}
+
+/* ㉕ 手机端顶部导航是横向滚动的，但容器本身跟着内容撑到 770px，
+   把整个文档拉宽（document.scrollWidth=782），右侧内容被裁。
+   这里限制容器宽度并把滚动留在容器内部。 */
+@media (max-width:900px){
+  .topbar .side,.side{
+    max-width:100vw !important;width:100% !important;
+    overflow-x:auto !important;overflow-y:hidden !important;
+    -webkit-overflow-scrolling:touch;
+  }
+  .side{scrollbar-width:none}
+  .side::-webkit-scrollbar{display:none}
+}
+
+/* ㉖ 2026-12-12 用户反馈：左侧导航太紧凑、字偏小、贴着顶部。
+   字号 13→14.5px、行高 36→42px、项目间距 2→6px，品牌区下方留白加大，
+   导航整体下沉 8px。侧栏宽度 224 够放（图标 19 + 间距 11 + 四字 58 + 内边距 24）。 */
+@media (min-width:901px){
+  .topbar .side{padding:18px 10px 16px !important;gap:6px !important}
+  .topbar .side .sb-brand{
+    padding:2px 6px 16px !important;margin-bottom:10px !important;
+  }
+  .topbar .side .nav-item{
+    height:42px !important;font-size:14.5px !important;
+    gap:11px !important;padding:0 12px !important;border-radius:11px !important;
+  }
+  .topbar .side .nav-item svg{width:19px !important;height:19px !important;flex:0 0 19px !important}
+  .topbar .side .sb-foot{padding:14px 10px 2px !important;font-size:11.5px !important}
+  /* 折叠态跟着放大一号，保持 44px 命中区 */
+  body.side-collapsed .topbar .side{padding:18px 6px 16px !important;gap:6px !important}
+  body.side-collapsed .topbar .side .nav-item{height:44px !important;width:44px !important}
+  body.side-collapsed .topbar .side .nav-item svg{width:21px !important;height:21px !important;flex:0 0 21px !important}
+}
+
+/* ㉗ 2026-12-12 用户第二次砍首页：删掉「近 7 天发布」整块。
+   剩下「三卡一行 + 五平台一行」，让第一行吃掉全部剩余高度
+   （粉丝趋势图、数据洞察跟着舒展），平台卡保持自己的内容高度不被拉长。 */
+@media (min-width:1241px){
+  #secHome .v-row1{flex:1 1 auto !important}
+  #secHome .v-plats{flex:0 0 auto !important;height:auto !important;min-height:0 !important}
+}
+
+/* ㉘ 2026-12-12 承接上一条：删掉「近 7 天发布」后第一行只剩三张卡，
+   而「今日发布包」今天只有 4 条内容（自然高 178px），原来三卡同高被拉到 537px，
+   卡片下半截空出 227px（1080 宽下更空）——这是撑高度撑出来的假留白，不是真宽松。
+   改排法：左列「发布包在上、数据洞察在下」，右列「粉丝总览通栏到底」。
+   ① 发布包按内容高度收住，不再空半截；
+   ② 洞察本来就是「5 条列表对不齐」的卡，让它吸掉左列剩余高度比留白好看；
+   ③ 趋势图挪到更宽的一列，图是流式的（svg flex:1），跟着变大更耐看。
+   注意：不能让粉丝总览用 grid-row 跨两行——跨行项目的固有高度会被分摊进两行，
+   实测把「发布包行」从 178px 顶到 389px，留白反而更多；所以左列用一个真实容器 .v-col-a
+   把两张卡包起来，行高分配就变成普通的「auto + 1fr」，稳定可预期。
+   DOM 只加了这一层包裹，卡片 id、顺序、事件全部原样。 */
+#secHome .v-col-a{
+  display:flex !important;flex-direction:column !important;
+  gap:12px !important;min-width:0 !important;min-height:0 !important;
+}
+#secHome .v-col-a>.v-pkg{flex:0 0 auto !important}
+#secHome .v-col-a>.v-ins{flex:0 1 auto !important;min-height:0 !important}
+@media (min-width:901px){
+  #secHome .v-row1{
+    grid-template-columns:minmax(0,1.02fr) minmax(0,1.6fr) !important;
+    grid-template-rows:minmax(0,1fr) !important;
+    grid-template-areas:none !important;
+  }
+  #secHome .v-col-a>.v-ins{flex:1 1 auto !important}
+  #secHome .v-fans{min-height:0 !important}
+  #secHome .v-pkg-cols{align-content:start !important}
+  #secHome .v-pkg>.v-hd{margin-bottom:8px !important}
+}
+/* 901—1240 这一档右列要给趋势图留宽度，但左列再窄下去发布包的两栏就挤成
+   每行两三个字（实测 920px 宽时左列只剩 248px，一栏 115px）。这里把左列拉到约 51%，
+   发布包每栏 ~208px 刚好放下「两行标题」，趋势图仍有 ~390px 够画 7 个点。 */
+@media (min-width:901px) and (max-width:1240px){
+  #secHome .v-row1{grid-template-columns:minmax(0,1.06fr) minmax(0,1fr) !important}
+}
+
+</style>
+<script id="ui-shell">
+(function(){
+  var META = {
+    home:    ['首页',   '今天要做什么，从这里开始'],
+    topics:  ['选题灵感', '从热榜和素材里挑出今天能写的题'],
+    create:  ['内容制作', '写稿、排版、成稿都在这里完成'],
+    publish: ['内容发布', '同步到公众号草稿箱，用你自己的浏览器发'],
+    dash:    ['数据看板', '账号与作品数据，按天看'],
+    intel:   ['爆款拆解', '看别人怎么写爆的'],
+    hot:     ['今日热榜', '六个平台当下真正在聊的事'],
+    ai:      ['AI 设置', '模型与生文、生图、生视频能力'],
+    review:  ['修改审阅', ''],
+    health:  ['账号体检', '']
+  };
+  function build(){
+    var main = document.getElementById('main') || document.querySelector('.main');
+    var side = document.getElementById('sideNav');
+    var tools = document.getElementById('topbarTools');
+    if(main && !document.querySelector('.tb-head')){
+      var head = document.createElement('div');
+      head.className = 'tb-head';
+      head.innerHTML = '<h1 id="tbTitle">\u9996\u9875</h1><span class="tb-sub" id="tbSub"></span>';
+      main.insertBefore(head, main.firstChild);
+      if(tools) head.appendChild(tools);      // search + status now ride the title row
+    } else if(tools && !tools.closest('.tb-head')){
+      var h0 = document.querySelector('.tb-head');
+      if(h0) h0.appendChild(tools);
+    }
+    if(side && !document.querySelector('.sb-brand')){
+      var brand = document.createElement('div');
+      brand.className = 'sb-brand';
+      brand.innerHTML = '<div class="sb-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4V5z"/><path d="M8 9h8M8 12h5"/></svg></div>'
+        + '<div class="sb-name">\u5185\u5bb9\u521b\u4f5c\u5e73\u53f0<span>\u65b0\u5a92\u4f53\u603b\u63a7\u53f0</span></div>'
+        + '<button id="sbToggle" type="button" title="\u6298\u53e0 / \u5c55\u5f00\u5bfc\u822a" aria-label="\u6298\u53e0\u6216\u5c55\u5f00\u5bfc\u822a">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>';
+      side.insertBefore(brand, side.firstChild);
+      var foot = document.createElement('div');
+      foot.className = 'sb-foot';
+      foot.textContent = '\u5feb\u6377\u952e 1-8 \u5207\u9875';
+      side.appendChild(foot);
+    }
+    wrapLabels();
+    restoreCollapsed();
+  }
+  function wrapLabels(){
+    var items = document.querySelectorAll('#sideNav .nav-item');
+    [].forEach.call(items, function(b){
+      if(b.querySelector('.nv-t')) return;
+      var txt = null;
+      [].forEach.call(b.childNodes, function(n){
+        if(n.nodeType === 3 && n.textContent.replace(/\s+/g, '')) txt = n;
+      });
+      if(txt){
+        var s = document.createElement('span');
+        s.className = 'nv-t';
+        s.textContent = txt.textContent.trim();
+        b.replaceChild(s, txt);
+        b.setAttribute('title', s.textContent);
+      }
+    });
+  }
+  function setCollapsed(v){
+    document.body.classList.toggle('side-collapsed', !!v);
+    try{ localStorage.setItem('wb_sidebar_collapsed', v ? '1' : '0'); }catch(e){}
+    var btn = document.getElementById('sbToggle');
+    if(btn) btn.setAttribute('aria-expanded', v ? 'false' : 'true');
+  }
+  function restoreCollapsed(){
+    try{ if(localStorage.getItem('wb_sidebar_collapsed') === '1') setCollapsed(true); }catch(e){}
+  }
+  document.addEventListener('click', function(e){
+    var t = e.target.closest ? e.target.closest('#sbToggle') : null;
+    if(!t) return;
+    e.preventDefault();
+    setCollapsed(!document.body.classList.contains('side-collapsed'));
+  });
+  window.__setTbTitle = function(name){
+    var m = META[name] || ['', ''];
+    var t = document.getElementById('tbTitle');
+    var s = document.getElementById('tbSub');
+    if(t) t.textContent = m[0];
+    if(s) s.textContent = m[1] || '';
+    document.title = (m[0] ? m[0] + ' \u00b7 ' : '') + '\u65b0\u5a92\u4f53\u521b\u4f5c\u603b\u63a7\u53f0';
+  };
+  function init(){
+    build();
+    var cur = document.querySelector('.nav-item.active');
+    window.__setTbTitle(cur ? cur.getAttribute('data-t') : 'home');
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+  window.addEventListener('load', function(){ build(); });
+})();
+</script>
 </body>
 </html>
