@@ -122,7 +122,11 @@ class Publisher {
           // 平台若支持自愈（公众号 cookie 有效但缺 token），交给 ensureLogin 处理，避免白让用户重扫
           // 复用会话时先清掉上一单残留的页面状态，再进首页
           await s.page.goto('about:blank').catch(() => {});
-          await s.page.goto(adapter.homeUrl, { timeout: 60000 }).catch(() => {});
+          // 公众号必须从根域进：带 cookie 访问根域会自动跳进带 token 的后台，
+          // 直接开 /cgi-bin/home（无 token）会被判「登录超时」，登录有效也会失败
+          const startUrl = acc.platform === 'wechat_mp'
+            ? (adapter.loginUrl || adapter.homeUrl) : adapter.homeUrl;
+          await s.page.goto(startUrl, { timeout: 60000 }).catch(() => {});
           // 轮询等登录态就绪，避免页面慢时误报「登录态失效」
           let alive = await waitLogin(adapter, s.page,
             (m) => this.log(`  [${acc.nickname}] ${m}`, task.id), 25000);
@@ -131,7 +135,7 @@ class Publisher {
             this.log(`  [${acc.nickname}] 登录检测没通过，重开浏览器再判一次`, task.id);
             try { await this.sessions.close(acc.id); } catch (e) {}
             const s2 = await this.sessions.open(acc.id, { headless: false, onLog: (m) => this.log(`  [${acc.nickname}] ${m}`, task.id) });
-            await s2.page.goto(adapter.homeUrl, { timeout: 60000 }).catch(() => {});
+            await s2.page.goto(startUrl, { timeout: 60000 }).catch(() => {});
             alive = await waitLogin(adapter, s2.page,
               (m) => this.log(`  [${acc.nickname}] ${m}`, task.id), 30000);
             if (!alive.ok) throw new Error('登录态失效，请重新扫码登录该账号');
@@ -168,8 +172,20 @@ class Publisher {
         }
         r.finishedAt = Date.now();
         store.saveTasks();
-        // 单账号结束就释放浏览器，避免后续脚本（如正文富文本替换）打不开同一个 profile
-        try { await this.sessions.close(r.accountId); } catch (e) {}
+        // 预检（填好不发）必须把浏览器留着：页面已经填好、就等人点发布或补正文，
+        // 一关就等于这次预检白做了。同时打 manual 标记，躲过 10 分钟闲置回收。
+        if (r.status === 'preview') {
+          const live = this.sessions.sessions.get(r.accountId);
+          if (live) {
+            live.manual = true;
+            live.lastUsed = Date.now();
+            try { if (live.browser && live.browser.showWindow) await live.browser.showWindow(live.page); } catch (e) {}
+          }
+          this.log(`  [${acc.nickname}] 预检完成，浏览器已保留（切到该窗口即可继续操作）`, task.id);
+        } else {
+          // 正常发布完就释放浏览器，避免后续脚本（如正文富文本替换）打不开同一个 profile
+          try { await this.sessions.close(r.accountId); } catch (e) {}
+        }
       } catch (e) {
         r.status = 'failed';
         r.error = e.message;

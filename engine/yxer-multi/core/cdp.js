@@ -253,6 +253,52 @@ class Browser {
     }
   }
 
+  /** 把窗口恢复到屏幕内但不抢焦点。
+   *  预检（填好不发）之后人要接手操作，窗口不能缩在任务栏里；但自动流程不该
+   *  把焦点从用户手上抢走，所以这里只改窗口状态，不做 Page.bringToFront。
+   */
+  async showWindow(page) {
+    try {
+      const list = await httpJson(`http://127.0.0.1:${this.port}/json/list`, 1500);
+      const target = (list || []).find((x) => x.type === 'page');
+      const conn = (page && page.send) ? page : null;
+      if (!conn) return false;
+      let sw = 1280; let sh = 800;
+      try {
+        const r = await conn.send('Runtime.evaluate', {
+          expression: '({w:window.screen.availWidth,h:window.screen.availHeight})',
+          returnByValue: true,
+        }, 3000);
+        const v = r && r.result && r.result.value;
+        if (v && v.w > 400 && v.h > 300) { sw = v.w; sh = v.h; }
+      } catch (e) {}
+      const w = Math.min(sw - 80, Math.max(880, Math.round(sw * 0.88)));
+      const h = Math.min(sh - 100, Math.max(600, Math.round(sh * 0.88)));
+      const left = Math.max(20, Math.round((sw - w) / 2));
+      const top = Math.max(20, Math.round((sh - h) / 2));
+      const win = await conn.send('Browser.getWindowForTarget', { targetId: target && target.id })
+        .catch(() => null);
+      if (!win || !win.windowId) return false;
+      const windowId = win.windowId;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await conn.send('Browser.setWindowBounds', {
+          windowId, bounds: { windowState: 'normal' },
+        }).catch(() => {});
+        await sleep(180);
+        await conn.send('Browser.setWindowBounds', {
+          windowId, bounds: { left, top, width: w, height: h },
+        }).catch(() => {});
+        await sleep(200);
+        const got = await conn.send('Browser.getWindowBounds', { windowId }).catch(() => null);
+        const st = got && got.bounds && got.bounds.windowState;
+        if (st && st !== 'minimized') return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async listTargets() {
     return httpJson(`http://127.0.0.1:${this.port}/json/list`);
   }
