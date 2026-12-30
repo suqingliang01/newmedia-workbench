@@ -64,21 +64,6 @@ def log(msg):
         pass
 
 
-def _child_python():
-    """Interpreter to use for helper scripts.
-
-    The service is often started with pythonw.exe (no console). A pythonw child can die
-    during interpreter init without writing anything at all, so helper scripts always run
-    on the console-capable python.exe that sits next to it.
-    """
-    exe = sys.executable or 'python'
-    if exe.lower().endswith('pythonw.exe'):
-        alt = os.path.join(os.path.dirname(exe), 'python.exe')
-        if os.path.isfile(alt):
-            return alt
-    return exe
-
-
 def _node_exe():
     """Absolute path of node.
 
@@ -90,42 +75,6 @@ def _node_exe():
         if os.path.isfile(exe):
             return exe
     return shutil.which('node') or 'node'
-
-
-def _run_once(cmd, cwd, timeout, env, input_bytes):
-    kw = {}
-    if os.name == 'nt':
-        kw['creationflags'] = 0x08000000   # CREATE_NO_WINDOW: never flash a console
-    r = subprocess.run(cmd, cwd=cwd, input=input_bytes,
-                       stdin=(None if input_bytes is not None else subprocess.DEVNULL),
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                       timeout=timeout, env=env, **kw)
-    return (r.returncode, (r.stdout or b''), (r.stderr or b''))
-
-
-def run_child(cmd, cwd=None, timeout=180, env=None, input_bytes=None):
-    """Run a helper script and capture its output.
-
-    Windows occasionally refuses a spawn: the child exits non-zero with completely empty
-    stdout/stderr, which used to surface as a bare failure with no reason. A silent
-    non-zero exit is retried twice before it is reported.
-    """
-    e = dict(os.environ if env is None else env)
-    e['PYTHONIOENCODING'] = 'utf-8'
-    e['PYTHONUTF8'] = '1'
-    e['PYTHONUNBUFFERED'] = '1'
-    for k in ('PYTHONHOME', 'PYTHONPATH'):
-        e.pop(k, None)
-    rc, ob, eb = 0, b'', b''
-    for attempt in range(3):
-        rc, ob, eb = _run_once(cmd, cwd, timeout, e, input_bytes)
-        if rc == 0 or ob or eb or input_bytes is not None:
-            return rc, ob, eb
-        log('[WARN] child silent rc=%s attempt=%d cmd=%s' % (
-            rc, attempt + 1, ' '.join(cmd)[:160]))
-        time.sleep(0.25 * (attempt + 1))
-    return rc, ob, eb
-
 
 
 def load_cfg():
@@ -161,10 +110,7 @@ PUB_PORT = int(CFG.get('pub_port', 3210))
 
 
 def _find_pub_dir():
-    """发布引擎位置：便携版在包内 app/yxer-multi，开发机在桌面「逆向编译软件」下。
-
-    之前写死开发机路径，换电脑/换目录就找不到引擎，所以按候选顺序探测。
-    """
+    """发布引擎位置：仓库内置 engine/yxer-multi，也兼容外部目录与 NMC_PUB_DIR 环境变量。"""
     cands = [os.environ.get('NMC_PUB_DIR') or '',
              os.path.join(BASE, 'engine', 'yxer-multi'),   # 仓库内置（推荐）
              os.path.join(BASE, 'yxer-multi'),
@@ -489,6 +435,57 @@ def _topic_key(item):
 
 
 
+def _child_python():
+    """Interpreter to use for helper scripts.
+
+    The service is often started with pythonw.exe (no console). A pythonw child can die
+    during interpreter init without writing anything at all, so helper scripts always run
+    on the console-capable python.exe that sits next to it.
+    """
+    exe = sys.executable or 'python'
+    if exe.lower().endswith('pythonw.exe'):
+        alt = os.path.join(os.path.dirname(exe), 'python.exe')
+        if os.path.isfile(alt):
+            return alt
+    return exe
+
+
+def _run_once(cmd, cwd, timeout, env, input_bytes):
+    kw = {}
+    if os.name == 'nt':
+        kw['creationflags'] = 0x08000000   # CREATE_NO_WINDOW: never flash a console
+    r = subprocess.run(cmd, cwd=cwd, input=input_bytes,
+                       stdin=(None if input_bytes is not None else subprocess.DEVNULL),
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=timeout, env=env, **kw)
+    return (r.returncode, (r.stdout or b''), (r.stderr or b''))
+
+
+def run_child(cmd, cwd=None, timeout=180, env=None, input_bytes=None):
+    """Run a helper script and capture its output.
+
+    Windows occasionally refuses a spawn: the child exits non-zero with completely empty
+    stdout/stderr, which used to surface as a bare failure with no reason. A silent
+    non-zero exit is retried twice before it is reported.
+    """
+    e = dict(os.environ if env is None else env)
+    e['PYTHONIOENCODING'] = 'utf-8'
+    e['PYTHONUTF8'] = '1'
+    e['PYTHONUNBUFFERED'] = '1'
+    for k in ('PYTHONHOME', 'PYTHONPATH'):
+        e.pop(k, None)
+    rc, ob, eb = 0, b'', b''
+    for attempt in range(3):
+        rc, ob, eb = _run_once(cmd, cwd, timeout, e, input_bytes)
+        if rc == 0 or ob or eb or input_bytes is not None:
+            return rc, ob, eb
+        log('[WARN] child silent rc=%s attempt=%d cmd=%s' % (
+            rc, attempt + 1, ' '.join(cmd)[:160]))
+        time.sleep(0.25 * (attempt + 1))
+    return rc, ob, eb
+
+
+
 _REBUILD_GUARD = {'running': False, 'last': 0}
 
 
@@ -504,6 +501,7 @@ def _maybe_rebuild_index(max_age=6 * 3600):
         script = os.path.join(BASE, 'scripts', 'build_search_index.py')
         if os.path.isfile(script):
             subprocess.run([_child_python(), script, '--quiet'], timeout=180,
+                           stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             log('search index rebuilt')
     except Exception as e:
@@ -574,8 +572,7 @@ def build_ai_cover(req):
                '--acct', acct, '--scene', scene, '--attempt', str(attempt), '--out', outd]
         rc, ob, eb = run_child(cmd, timeout=300)
         if rc != 0:
-            log('[WARN] ai cover rc=%s err=%s' % (
-                rc, eb.decode('utf-8', 'replace')[-300:].replace('\n', ' ')))
+            log('[WARN] ai cover rc=%s err=%s' % (rc, eb.decode('utf-8', 'replace')[-300:].replace('\n', ' ')))
             raise RuntimeError(eb.decode('utf-8', 'replace')[-300:] or ('ai cover rc=%s' % rc))
         made = ob.decode('utf-8', 'replace').strip().splitlines()
         src = made[-1].strip() if made else ''
@@ -918,8 +915,7 @@ def _borrow_browser_images(url):
             lines = [x for x in (r.stdout or b'').decode('utf-8', 'replace').splitlines()
                      if x.strip().startswith('{')]
             if not lines:
-                err = (r.stderr or b'').decode('utf-8', 'replace').strip().replace('\n', ' ')
-                last = {'ok': False, 'error': ('node: ' + err[-200:]) if err else 'script no output'}
+                last = {'ok': False, 'error': 'script no output'}
                 continue
             d = json.loads(lines[-1])
             if d.get('ok'):
@@ -1348,8 +1344,141 @@ def _rw_is_article_url(s):
     return bool(re.match(r'https?://(?:mp\.weixin\.qq\.com|weixin\.qq\.com)/', s))
 
 
+def _rw_find_tables(seg):
+    """Return [(start, end)] spans of top-level <table>...</table> blocks."""
+    spans, low, pos = [], seg.lower(), 0
+    while True:
+        a = low.find('<table', pos)
+        if a < 0:
+            break
+        depth, i, end = 0, a, -1
+        while i < len(seg):
+            na = low.find('<table', i)
+            nb = low.find('</table>', i)
+            if nb < 0:
+                break
+            if 0 <= na < nb:
+                depth += 1
+                i = na + 6
+            else:
+                depth -= 1
+                i = nb + 8
+                if depth == 0:
+                    end = i
+                    break
+        if end < 0:
+            break
+        spans.append((a, end))
+        pos = end
+    return spans
+
+
+class _RWTableParse(HTMLParser):
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.rows = []
+        self.cur_row = None
+        self.cur_cell = None
+        self.skip = 0
+
+    def _flush_cell(self):
+        c = self.cur_cell
+        if c is None:
+            return
+        if self.cur_row is None:
+            self.cur_row = []
+        txt = ''.join(c['buf']).replace('\u00a0', ' ')
+        txt = re.sub(r'[ \t\u3000]+', ' ', txt)
+        txt = '\n'.join(x.strip() for x in txt.split('\n') if x.strip())
+        self.cur_row.append({'t': txt[:800], 'cs': c['cs'], 'rs': c['rs'], 'th': c['th']})
+        self.cur_cell = None
+
+    def handle_starttag(self, tag, attrs):
+        t = (tag or '').lower()
+        if t in ('script', 'style', 'noscript'):
+            self.skip += 1
+            return
+        if self.skip:
+            return
+        a = dict(attrs)
+        if t == 'tr':
+            self._flush_cell()
+            self.cur_row = []
+            return
+        if t in ('td', 'th'):
+            self._flush_cell()
+            if self.cur_row is None:
+                self.cur_row = []
+            try:
+                cs = max(1, min(8, int(a.get('colspan') or 1)))
+            except Exception:
+                cs = 1
+            try:
+                rs = max(1, min(40, int(a.get('rowspan') or 1)))
+            except Exception:
+                rs = 1
+            self.cur_cell = {'buf': [], 'cs': cs, 'rs': rs, 'th': t == 'th'}
+            return
+        if self.cur_cell is not None:
+            if t == 'br':
+                self.cur_cell['buf'].append('\n')
+            elif t in ('p', 'div', 'section', 'li'):
+                self.cur_cell['buf'].append('\n')
+
+    def handle_startendtag(self, tag, attrs):
+        if (tag or '').lower() == 'br' and self.cur_cell is not None:
+            self.cur_cell['buf'].append('\n')
+
+    def handle_endtag(self, tag):
+        t = (tag or '').lower()
+        if t in ('script', 'style', 'noscript'):
+            if self.skip:
+                self.skip -= 1
+            return
+        if self.skip:
+            return
+        if t in ('td', 'th'):
+            self._flush_cell()
+            return
+        if t == 'tr':
+            self._flush_cell()
+            if self.cur_row is not None:
+                self.rows.append(self.cur_row)
+            self.cur_row = None
+
+    def handle_data(self, data):
+        if not self.skip and self.cur_cell is not None and data:
+            self.cur_cell['buf'].append(data)
+
+
+def _rw_parse_table(html):
+    """Parse one data table; None when it is empty or a 1-column layout wrapper."""
+    p = _RWTableParse()
+    try:
+        p.feed(html)
+        p.close()
+    except Exception:
+        pass
+    p._flush_cell()
+    if p.cur_row is not None:
+        p.rows.append(p.cur_row)
+    rows = [r for r in p.rows if r and any((c.get('t') or '').strip() for c in r)]
+    if len(rows) < 2:
+        return None
+    widest = max(sum(int(c.get('cs') or 1) for c in r) for r in rows)
+    if widest < 2:
+        return None
+    head = any(c.get('th') for c in rows[0])
+    return {'head': head, 'rows': rows}
+
+
 class _RWHtmlText(HTMLParser):
-    """Wechat body html -> plain text, with every image url kept as its own line."""
+    """Wechat body html -> plain text, with every image url kept as its own line.
+
+    A regex pass is not enough: wechat inline styles are longer than any sane tag
+    length cap, so leftover style fragments leak into the model input and come back
+    as escaped garbage in the article.
+    """
     BLOCK = ('p', 'div', 'section', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
              'blockquote', 'tr', 'figure', 'figcaption', 'table', 'ul', 'ol')
 
@@ -1406,7 +1535,7 @@ def _rw_strip_html(seg):
 
 
 def _rw_fetch_article(url):
-    """Fetch a wechat article: returns (title, body_text_with_image_urls)."""
+    """Fetch a wechat article: returns (title, body_text, tables)."""
     req = urllib.request.Request(url.strip(), headers={
         'User-Agent': ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
                        '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'),
@@ -1431,10 +1560,24 @@ def _rw_fetch_article(url):
         if j > 0:
             seg = seg[:j]
             break
+    # Data tables are lifted out before text flattening: the model never touches them,
+    # they are re-inserted at the exact same spot as a real <table> in the output.
+    tables, parts, last = [], [], 0
+    for a, b in _rw_find_tables(seg):
+        tb = _rw_parse_table(seg[a:b])
+        if not tb:
+            continue
+        parts.append(seg[last:a])
+        parts.append('\n\n@@TABLE%d@@\n\n' % len(tables))
+        tables.append(tb)
+        last = b
+    if tables:
+        parts.append(seg[last:])
+        seg = ''.join(parts)
     body = _rw_strip_html(seg)
     if len(body) < 40:
         raise RuntimeError(_rw_msg('noBody', 'article body not found'))
-    return title, body
+    return title, body, tables
 
 
 def _rw_clean_text(t):
@@ -1494,6 +1637,41 @@ def _rw_norm_blocks(blocks):
     return out
 
 
+MP_TITLE_MAX = 64
+
+
+def _mp_fit_title(t):
+    """公众号标题硬上限 64 字：超了草稿接口直接拒收（ret=64702 标题超出64字长度限制）。
+
+    超长时优先收在句末/逗号处（且至少留 12 字），避免一刀切在词中间；
+    收口后把尾巴上的标点剪掉，免得出现「……，」这种断头标题。
+    """
+    s = re.sub(r'<[^>]+>', '', str(t or '')).replace('\u3000', ' ').strip()
+    s = re.sub(r'[ \t]+', ' ', s).replace('\n', ' ')
+    if len(s) <= MP_TITLE_MAX:
+        return s
+    cut = s[:MP_TITLE_MAX]
+    best = -1
+    for m in re.finditer(r'[\u3002\uff01\uff1f\uff1b\uff0c\u3001\uff1a!?;,:]', cut):
+        best = m.end()
+    if best >= 12:
+        cut = cut[:best]
+    return cut.rstrip('\u3002\uff01\uff1f\uff1b\uff0c\u3001\uff1a!?;,: ').strip()
+
+
+def _rw_head_is_title(p0, loose=False):
+    """首行像不像原文标题：单行、不以句末标点收尾、不太长。
+
+    loose=True 是纯排版用的——排版不改字，公众号/小红书常见的长钩子（一句话没说完）
+    也照用，只要不超过 80 字；反正推送前还会统一收到 64 字。
+    """
+    if not p0 or _rw_is_image_url(p0) or p0.startswith('@@TABLE') or '\n' in p0:
+        return False
+    if re.search(r'[\u3002\uff01\uff1f!\uff1b;\uff1a:]$', p0):
+        return False
+    return len(p0) <= (80 if loose else 40)
+
+
 def _rw_title(text, fallback):
     tpl = _rw_cfg().get('titlePrompt') or ''
     if not tpl:
@@ -1512,6 +1690,165 @@ def _rw_title(text, fallback):
     except Exception:
         pass
     return fallback[:24]
+
+
+def _rw_plain_blocks(chunk):
+    """纯排版：一个字都不改，把原文段落原样转成块，只给「像小标题的短行」套 h2 样式。
+
+    和改写模式的唯一差别是不经模型：文字、数字、引文、图片位置全部照原文，
+    所以这里只做形状判断（短、不带句末标点、逗号少 → 当小标题），不改内容。
+    """
+    out, cand = [], []
+    for seg in chunk.split('\n\n'):
+        s = seg.strip()
+        if not s:
+            continue
+        if _rw_is_image_url(s):
+            out.append({'t': 'img', 'x': s})
+            cand.append(False)
+            continue
+        flat = re.sub(r'\s+', '', s)
+        ends_like_sentence = bool(re.search(r'[\u3002\uff01\uff1f\uff1b;\uff0c,]$', flat))
+        commas = flat.count('\uff0c') + flat.count(',')
+        is_short = (len(flat) <= 40 and not ends_like_sentence and commas <= 1
+                    and not flat.endswith('\uff1a') and not flat.endswith(':'))
+        # 段内还带换行的多半是一串标签或指令行，整段留成正文，别逐行拆成小标题
+        cand.append(is_short and '\n' not in s)
+        out.append({'t': 'p', 'x': s})
+
+    # 逐个定类型。编号行（0、 / 1. / 2．）本身就是一节的开头，直接当小标题；
+    # 其余候选行要看它是不是「一串」——真小标题后面一定跟着正文，
+    # 连着两行以上都是短句，那是一片列表，整片都当正文，否则会出现
+    # 一、是标题、二、是正文、三、又是标题这种错位。
+    kind = []
+    for b, c in zip(out, cand):
+        if b['t'] == 'img':
+            kind.append('img')
+        elif c and re.match(r'\d{1,2}[.\uff0e\u3001](?!\d)', b['x'].strip()):
+            kind.append('h2')
+        elif c:
+            kind.append('?')
+        else:
+            kind.append('p')
+    i = 0
+    while i < len(kind):
+        if kind[i] != '?':
+            i += 1
+            continue
+        j = i
+        while j < len(kind) and kind[j] == '?':
+            j += 1
+        if j - i == 1:
+            kind[i] = 'h2'
+        i = j
+    for b, k in zip(out, kind):
+        if k != 'img':
+            b['t'] = k
+    return out
+
+
+_RW_PROMPT_HEAD = re.compile(
+    r'^\s*\u63d0\u793a\u8bcd\s*[0-9\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d\u5341]*\s*[\uff5c|:\uff1a]')
+
+
+def _rw_is_prompt_start(s):
+    return bool(_RW_PROMPT_HEAD.match(str(s or '')))
+
+
+def _rw_prompt_cont(s):
+    """Does a block after a prompt header still belong to that prompt template?"""
+    x = str(s or '').strip()
+    if not x or _rw_is_prompt_start(x):
+        return False
+    if re.match(r'^\d{1,2}\s+\S{1,24}$', x):
+        return False   # '02 statistics' style article section heading, not prompt content
+    if re.match(r'^(?:\d{1,2}(?:[.\uff0e](?!\d)|\u3001)|[\u2460-\u2473]|[-*\u2022])\s*\S', x):
+        return True
+    if re.match(r'^[\u4e00-\u9fa5A-Za-z]{2,10}[\uff1a:]', x):
+        return True
+    if re.match(r'^(?:\u8bf7|\u4f60|\u628a|\u5148|\u518d|\u6309|\u6839\u636e|\u7ed8\u5236|\u753b|\u751f\u6210|'
+                r'\u8f93\u51fa|\u5199|\u7528|\u4e0d\u8981|\u5fc5\u987b|\u82e5|\u5982\u679c|\u9700\u8981|\u8981\u6c42)', x):
+        return True
+    if len(x) <= 24 and not re.search(r'[\u3002\uff01\uff1f\uff1b]', x):
+        return True
+    if '[' in x and len(x) <= 80:
+        return True
+    return False
+
+
+def _rw_group_prompts(blocks):
+    """Turn 'prompt template' paragraphs into one structured block.
+
+    Articles about AI tools often carry prompts like
+    'Prompt 1|framework. Please draw ... Variables: ... Tasks: 1. ... 2. ...'
+    The rewrite/layout pass used to flatten the whole thing into one wall of text.
+    Group those paragraphs (or a single flattened paragraph) under one prompt block
+    so the renderer can break header / fields / numbered items onto separate lines.
+    """
+    out, i, n = [], 0, len(blocks)
+    while i < n:
+        b = blocks[i]
+        t = b.get('t')
+        x = str(b.get('x') or '').strip()
+        if t in ('p', 'h2', 'h1') and _rw_is_prompt_start(x):
+            parts = [x]
+            j = i + 1
+            while j < n:
+                nb = blocks[j]
+                nt = nb.get('t')
+                nx = str(nb.get('x') or '').strip()
+                if nt not in ('p', 'h2') or not nx:
+                    break
+                if not _rw_prompt_cont(nx):
+                    break
+                if nt == 'h2' and (len(nx) > 40 or re.search(r'[\u3002\uff01\uff1f\uff1b]$', nx)):
+                    break
+                parts.append(nx)
+                j += 1
+            out.append({'t': 'prompt', 'x': '\n'.join(parts)})
+            i = j
+            continue
+        out.append(dict(b))
+        i += 1
+    return out
+
+
+def _rw_split_prompt_lines(text):
+    """Split a prompt block into (header, [line, ...]) at field labels and item numbers."""
+    raw = str(text or '').replace('\r\n', '\n').replace('\r', '\n')
+    raw = re.sub(r'[ \t\u3000]+', ' ', raw)
+    lines = [ln.strip() for ln in raw.split('\n') if ln.strip()]
+    head, body = '', []
+    if lines and _rw_is_prompt_start(lines[0]):
+        l0 = lines[0]
+        m = re.match(
+            r'^(\u63d0\u793a\u8bcd\s*[0-9\u4e00-\u9fa5]*\s*[\uff5c|]\s*'
+            r'[^\u3002\uff0c\uff1b\uff1a:]{1,24})\s*[\u3002\uff1a:]?\s*(.*)$', l0)
+        if m:
+            head = m.group(1).strip()
+            tail = (m.group(2) or '').strip()
+            if tail:
+                body.append(tail)
+            body.extend(lines[1:])
+        else:
+            head = l0
+            body = lines[1:]
+    else:
+        body = lines
+    br_num = re.compile(
+        r'(?<=[\u3002\uff1b\uff01\uff1f\uff1a:])[ ]*'
+        r'(?=\d{1,2}(?:[.\uff0e](?!\d)|\u3001)|[\u2460-\u2473])')
+    br_lab = re.compile(
+        r'(?<=[\u3002\uff1b\uff01\uff1f])[ ]*(?=[\u4e00-\u9fa5A-Za-z]{2,10}[\uff1a:])')
+    out = []
+    for ln in body:
+        seg = br_num.sub('\n', ln)
+        seg = br_lab.sub('\n', seg)
+        for part in seg.split('\n'):
+            part = part.strip()
+            if part:
+                out.append(part)
+    return head, out
 
 
 def _rw_blocks_for(chunk, idx, n, title):
@@ -1583,8 +1920,40 @@ def _rw_html_note(label, text, pal, kind='note'):
                body_color, _rw_inline(text, pal['main'])))
 
 
-def _rw_fix_blocks(blocks):
-    """Repair seams between chunks: dangling punctuation, repeated headings, pushed images."""
+def _rw_html_prompt(text, pal):
+    """Prompt template card: colored side bar + header + one short line per field/item."""
+    head, lines = _rw_split_prompt_lines(text)
+    color = pal['main']
+    parts = ['<section style="background-color:%s;border-left:3px solid %s;'
+             'border-radius:0 6px 6px 0;padding:14px 16px;margin:0 0 22px;">'
+             % (pal['end'], color)]
+    if head:
+        parts.append('<p style="font-size:12px;font-weight:800;letter-spacing:2px;color:%s;'
+                     'line-height:1.6;margin:0 0 8px;padding:0;">%s</p>'
+                     % (color, _rw_esc(head)))
+    total = len(lines)
+    for k, ln in enumerate(lines):
+        ind = ('padding-left:1.5em;text-indent:-1.5em;'
+               if re.match(r'^(?:\d{1,2}(?:[.\uff0e](?!\d)|\u3001)|[\u2460-\u2473])', ln)
+               else 'padding:0;')
+        m = re.match(r'^([\u4e00-\u9fa5A-Za-z]{2,10}[\uff1a:])(.*)$', ln)
+        if m:
+            inner = ('<strong style="color:%s;font-weight:800;">%s</strong>%s'
+                     % (color, _rw_esc(m.group(1)), _rw_inline(m.group(2), color)))
+        else:
+            inner = _rw_inline(ln, color)
+        parts.append('<p style="font-size:13px;color:#555555;text-align:justify;line-height:1.85;'
+                     'letter-spacing:0.3px;margin:0 0 %s;%s">%s</p>'
+                     % ('6px' if k < total - 1 else '0', ind, inner))
+    parts.append('</section>')
+    return ''.join(parts)
+
+
+def _rw_fix_blocks(blocks, keep_img_pos=False):
+    """Repair seams between chunks: dangling punctuation, repeated headings, pushed images.
+
+    keep_img_pos=True 是纯排版模式用的：图片必须留在原文那个位置，不做标题/图片互换。
+    """
     out = []
     punct = '\uff0c\u3002\u3001\uff1b\uff1a\uff01\uff1f\uff09\u300b,.;:!?)]}%'
     for b in blocks:
@@ -1596,7 +1965,7 @@ def _rw_fix_blocks(blocks):
             continue
         out.append(dict(b))
     i = 0
-    while i < len(out) - 1:
+    while not keep_img_pos and i < len(out) - 1:
         if out[i]['t'] == 'h2' and out[i + 1]['t'] == 'img':
             out[i], out[i + 1] = out[i + 1], out[i]
             i += 2
@@ -1605,7 +1974,48 @@ def _rw_fix_blocks(blocks):
     return out
 
 
-def _rw_assemble(title, blocks, pal):
+def _rw_html_table(tb, pal):
+    """Render one original article table as a real inline-styled <table>."""
+    rows = (tb or {}).get('rows') or []
+    if not rows:
+        return ''
+    color = pal['main']
+    out = ['<section style="margin:0 0 20px;overflow-x:auto;">',
+           '<table style="width:100%;border-collapse:collapse;table-layout:auto;'
+           'font-size:13px;line-height:1.65;color:#444444;border:1px solid #E3E3E3;">']
+    for ri, row in enumerate(rows):
+        is_head = (ri == 0 and bool((tb or {}).get('head')))
+        out.append('<tr>')
+        for c in row:
+            tag = 'th' if is_head else 'td'
+            attrs = ''
+            try:
+                cs = int(c.get('cs') or 1)
+            except Exception:
+                cs = 1
+            try:
+                rs = int(c.get('rs') or 1)
+            except Exception:
+                rs = 1
+            if cs > 1:
+                attrs += ' colspan="%d"' % cs
+            if rs > 1:
+                attrs += ' rowspan="%d"' % rs
+            txt = _rw_esc(str(c.get('t') or '')).replace('\n', '<br/>')
+            if is_head:
+                st = ('border:1px solid %s;background-color:%s;color:%s;font-weight:800;'
+                      'padding:8px 10px;text-align:left;vertical-align:top;'
+                      % (pal['bar'], pal['note'], color))
+            else:
+                st = ('border:1px solid #E3E3E3;padding:8px 10px;text-align:left;'
+                      'vertical-align:top;word-break:break-word;')
+            out.append('<%s%s style="%s">%s</%s>' % (tag, attrs, st, txt, tag))
+        out.append('</tr>')
+    out.append('</table></section>')
+    return ''.join(out)
+
+
+def _rw_assemble(title, blocks, pal, tables=None):
     """Build the body (no title heading) and return (inner_html, n_img).
 
     The title is delivered separately: the wechat editor has its own title field, so any
@@ -1634,9 +2044,18 @@ def _rw_assemble(title, blocks, pal):
             parts.append(_rw_html_note(_rw_msg('noteLabel', ''), x, pal, 'note'))
         elif t == 'src':
             parts.append(_rw_html_note(_rw_msg('srcLabel', ''), x, pal, 'src'))
+        elif t == 'prompt':
+            parts.append(_rw_html_prompt(x, pal))
+        elif t == 'table':
+            try:
+                ti = int(str(x).strip())
+            except Exception:
+                ti = -1
+            if tables and 0 <= ti < len(tables):
+                parts.append(_rw_html_table(tables[ti], pal))
         else:
             # text only: image slots never reach the model, but strip stray tokens just in case
-            clean = re.sub(r'@@IMG\d+@@', '', x).strip()
+            clean = re.sub(r'@@(?:IMG|TABLE)\d+@@', '', x).strip()
             clean = re.sub(r'\s{2,}', ' ', clean)
             if clean:
                 parts.append(_rw_html_p(clean, color))
@@ -1652,10 +2071,22 @@ def _rw_doc(title, inner):
 
 
 def _rw_text_units(text):
-    """Split into ('t', prose) / ('i', url) units. Images never go through the model."""
+    """Split into ('t', prose) / ('i', url) / ('x', table index) units.
+
+    Images and tables never go through the model; they stay in their original spot.
+    """
     units, pos = [], 0
-    for m in re.finditer(r'https?://[^\s<>"\'\u3000]+', text):
-        u = m.group(0).rstrip('\uff0c\u3002\uff1b\uff1a\uff09\uff3d\uff01\uff1f,.;:)]}\u300b')
+    for m in re.finditer(r'https?://[^\s<>"\'\u3000]+|@@TABLE\d+@@', text):
+        tok = m.group(0)
+        mt = re.match(r'^@@TABLE(\d+)@@$', tok)
+        if mt:
+            seg = text[pos:m.start()]
+            if seg.strip():
+                units.append(('t', seg))
+            units.append(('x', mt.group(1)))
+            pos = m.start() + len(tok)
+            continue
+        u = tok.rstrip('\uff0c\u3002\uff1b\uff1a\uff09\uff3d\uff01\uff1f,.;:)]}\u300b')
         if not _rw_is_image_url(u):
             continue
         seg = text[pos:m.start()]
@@ -1670,15 +2101,15 @@ def _rw_text_units(text):
 
 
 def _rw_seq(units, limit=1300):
-    """Group prose into chunks while keeping every image in its original position."""
+    """Group prose into chunks while keeping every image/table in its original position."""
     seq, buf = [], ''
     for kind, val in units:
-        if kind == 'i':
+        if kind in ('i', 'x'):
             if buf.strip():
                 for c in _rw_chunks(buf, limit):
                     seq.append(('t', c))
                 buf = ''
-            seq.append(('i', val))
+            seq.append((kind, val))
         else:
             buf = (buf + '\n\n' + val) if buf else val
             if len(buf) > limit:
@@ -1703,9 +2134,10 @@ def _rw_worker(job_id, req):
     try:
         raw = str(req.get('text') or '')
         link_title = ''
+        tables = []
         if _rw_is_article_url(raw):
             upd(stage=_rw_msg('stageFetch', 'fetching article'), progress=4)
-            link_title, raw = _rw_fetch_article(raw)
+            link_title, raw, tables = _rw_fetch_article(raw)
         text = _rw_clean_text(raw)
         if len(text) < 80:
             raise RuntimeError(_rw_msg('tooShort', 'text too short'))
@@ -1715,9 +2147,9 @@ def _rw_worker(job_id, req):
         paras = _rw_paras(text)
         orig_title = link_title.strip()
         # a pasted wechat article starts with its own title line: never let it leak into the body
-        if (not orig_title and len(paras) > 2 and len(paras[0]) <= 40
-                and not _rw_is_image_url(paras[0])
-                and not re.search(r'[\u3002\uff01\uff1f!\uff1b;\uff1a:]$', paras[0])):
+        layout_only = bool(req.get('layoutOnly'))
+        if (not orig_title and (len(paras) > 2 or (layout_only and len(paras) >= 2))
+                and _rw_head_is_title(paras[0], layout_only)):
             orig_title = paras[0]
             text = '\n'.join(paras[1:])
         seq = _rw_seq(_rw_text_units(text))
@@ -1725,8 +2157,18 @@ def _rw_worker(job_id, req):
         n = len([x for k, x in seq if k == 't'])
         upd(total=n, images=len(imgs), origTitle=orig_title)
         fallback = orig_title or (paras[1] if len(paras) > 1 else text[:24])
+        if layout_only and not orig_title and paras:
+            # 没有标题行时别退到第二段：取首段的第一句话当标题，长度不够再取前 40 字
+            head0 = '' if _rw_is_image_url(paras[0]) else paras[0]
+            sent = re.split(r'[\u3002\uff01\uff1f]', head0)[0].strip() if head0 else ''
+            if len(sent) >= 8:
+                fallback = sent
+            elif head0:
+                fallback = head0[:40]
         upd(stage=_rw_msg('stageTitle', 'title'), progress=12)
-        title = _rw_title(text, fallback)
+        # 纯排版（文章排版）不改字：标题就用原文标题，抓不到才退到首段，绝不另起
+        # 两种模式都要过一遍 64 字收口，否则草稿箱会以 ret=64702 拒收
+        title = _mp_fit_title((orig_title or fallback) if layout_only else _rw_title(text, fallback))
         blocks, warns = [], []
         idx = 0
         for kind, val in seq:
@@ -1735,21 +2177,28 @@ def _rw_worker(job_id, req):
             if kind == 'i':
                 blocks.append({'t': 'img', 'x': val})
                 continue
+            if kind == 'x':
+                blocks.append({'t': 'table', 'x': val})
+                continue
             idx += 1
+            if layout_only:
+                blocks.extend(_rw_plain_blocks(val))
+                continue
             upd(stage=_rw_msg('stageRewrite', 'rewriting').replace('{i}', str(idx)).replace('{n}', str(n)),
                 progress=15 + int(72.0 * (idx - 1) / max(1, n)))
             got, err = _rw_blocks_for(val, idx, n, title)
             if err:
                 warns.append('chunk %d fallback: %s' % (idx, err))
             blocks.extend(got)
-        blocks = _rw_fix_blocks(blocks)
+        blocks = _rw_fix_blocks(blocks, keep_img_pos=layout_only)
+        blocks = _rw_group_prompts(blocks)
         if orig_title:
             nt = re.sub(r'[\W_]+', '', orig_title)
             blocks = [b for b in blocks
                       if not (b['t'] == 'h2' and re.sub(r'[\W_]+', '', b['x']) == nt)]
         upd(stage=_rw_msg('stageBuild', 'building'), progress=92)
         pal = RW_PALETTES.get(req.get('palette') or 'blue') or RW_PALETTES['blue']
-        inner, n_img = _rw_assemble(title, blocks, pal)
+        inner, n_img = _rw_assemble(title, blocks, pal, tables=tables)
         full = _rw_doc(title, inner)
         lost = [i + 1 for i, u in enumerate(imgs) if _rw_esc(u) not in inner]
         kept = len(imgs) - len(lost)
@@ -1776,9 +2225,14 @@ def rewrite_start(req):
         for k in sorted(REWRITE_JOBS.keys(), key=lambda x: REWRITE_JOBS[x].get('at') or 0)[:6]:
             REWRITE_JOBS.pop(k, None)
     job_id = 'rw%x' % int(time.time() * 1000)
+    _eff = ai_effective() or {}
+    try:
+        log('[AI] 改写开始 模型=%s 来源=%s' % (_eff.get('model'), _eff.get('source')))
+    except Exception:
+        pass
     REWRITE_JOBS[job_id] = {'id': job_id, 'status': 'running', 'stage': '', 'progress': 1,
                             'at': time.time(), 'title': '', 'html': '', 'error': '',
-                            'chars': len(text)}
+                            'model': _eff.get('model') or '', 'chars': len(text)}
     threading.Thread(target=_rw_worker, args=(job_id, dict(req)), daemon=True).start()
     return {'ok': True, 'jobId': job_id, 'status': 'running'}
 
@@ -1796,12 +2250,126 @@ def rewrite_status(job_id):
 COVER_DIR = os.path.join(BASE, 'data', 'covers')
 
 
+def _cover_referer(url):
+    _h = (urllib.parse.urlparse(url).hostname or '').lower()
+    if 'qpic.cn' in _h or _h.endswith('weixin.qq.com'):
+        return 'https://mp.weixin.qq.com/'   # mmbiz 只认自家 referer
+    if 'xhscdn' in _h or 'xiaohongshu' in _h:
+        return 'https://www.xiaohongshu.com/'
+    return 'https://www.douyin.com/'
+
+
+def _cover_fetch_bytes(url, timeout=20):
+    """下载封面图；直连失败才走系统代理。失败返回 None。"""
+    req = urllib.request.Request(url, headers={
+        'User-Agent': SEARCH_UA, 'Referer': _cover_referer(url),
+        'Accept': 'image/avif,image/webp,image/*,*/*;q=0.8'})
+    _op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        return _op.open(req, timeout=timeout).read()
+    except Exception as e1:
+        if '403' in str(e1) or '404' in str(e1):
+            return None
+        try:
+            return urllib.request.urlopen(req, timeout=timeout).read()
+        except Exception:
+            return None
+
+
+def _xhs_canonical_urls(url):
+    """小红书封面链接带签名段（sns-webpic-qc.xhscdn.com/<时间戳>/<hash>/.../<图片ID>!后缀），
+    过几天签名失效就 403。去掉签名段和后缀，用图片 ID 走公共图床域名通常还能取回。"""
+    try:
+        u = urllib.parse.urlparse(url)
+        host = (u.hostname or '').lower()
+        if 'xhscdn' not in host and 'xiaohongshu' not in host:
+            return []
+        path = (u.path or '').split('!', 1)[0]
+        img_id = path.rstrip('/').split('/')[-1]
+        if not img_id or len(img_id) < 16:
+            return []
+        return ['https://sns-img-qc.xhscdn.com/' + img_id,
+                'https://sns-img-hw.xhscdn.com/' + img_id,
+                'https://ci.xiaohongshu.com/' + img_id]
+    except Exception:
+        return []
+
+
+_COVER_NOTE_MAP = {'ts': 0.0, 'map': {}}
+_COVER_NOTE_FAIL = {}
+_COVER_NOTE_LOCK = threading.Lock()
+
+
+def _cover_note_map():
+    """封面地址 → 笔记链接（从飞书缓存反查，10 分钟刷新一次）"""
+    now = time.time()
+    if now - _COVER_NOTE_MAP['ts'] < 600 and _COVER_NOTE_MAP['map']:
+        return _COVER_NOTE_MAP['map']
+    m = {}
+    try:
+        for fp in sorted(glob.glob(os.path.join(tempfile.gettempdir(), 'nmc_feishu_*.ndjson'))):
+            try:
+                with io.open(fp, encoding='utf-8') as fh:
+                    for line in fh:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            r = json.loads(line)
+                        except Exception:
+                            continue
+                        c = clean_cover(r.get(u'\u89c6\u9891\u94fe\u63a5/\u9996\u56fe\u94fe\u63a5'))
+                        n = clean_url(r.get(u'\u7b14\u8bb0\u94fe\u63a5'))
+                        if c and n:
+                            m[c] = n
+            except Exception:
+                continue
+    except Exception:
+        pass
+    _COVER_NOTE_MAP['ts'] = now
+    _COVER_NOTE_MAP['map'] = m
+    return m
+
+
+def _cover_from_note(note_url):
+    """多维表封面直链失效时，用已登录的小红书浏览器打开笔记链接，从笔记里取回首图。
+    失败结果缓存 30 分钟，避免同一张图反复开浏览器。"""
+    if not note_url or ('xiaohongshu.com' not in note_url and 'xhslink.com' not in note_url):
+        return None
+    key = note_url.split('?')[0]
+    if time.time() - float(_COVER_NOTE_FAIL.get(key) or 0) < 1800:
+        return None
+    if not _COVER_NOTE_LOCK.acquire(blocking=False):
+        return None
+    try:
+        try:
+            b = _borrow_browser_images(note_url)
+        except Exception as e:
+            b = {'ok': False, 'error': str(e)[:100]}
+        if not b.get('ok'):
+            _COVER_NOTE_FAIL[key] = time.time()
+            log('[COVER] 打开笔记取图失败：%s' % str(b.get('error') or '')[:100])
+            return None
+        for iu in (b.get('images') or [])[:2]:
+            data = _cover_fetch_bytes(iu)
+            if data and len(data) >= 1024:
+                return data
+            for cu in _xhs_canonical_urls(iu):
+                data = _cover_fetch_bytes(cu)
+                if data and len(data) >= 1024:
+                    return data
+        _COVER_NOTE_FAIL[key] = time.time()
+        return None
+    finally:
+        _COVER_NOTE_LOCK.release()
+
+
 def cover_local_path(url):
-    """把封面图落到本地，返回本地文件路径；已有则直接复用。"""
-    import hashlib as _hl
+    """把封面图落到本地，返回本地文件路径；已有则直接复用。
+    失效签名链依次尝试：公共图床（按图片 ID）→ 打开笔记链接取回封面。"""
     if not url:
         return None
-    key = _hl.md5(url.encode('utf-8')).hexdigest()[:20]
+    key = hashlib.md5(url.encode('utf-8')).hexdigest()[:20]
     try:
         os.makedirs(COVER_DIR, exist_ok=True)
     except Exception:
@@ -1809,32 +2377,29 @@ def cover_local_path(url):
     fp = os.path.join(COVER_DIR, key + '.img')
     if os.path.isfile(fp) and os.path.getsize(fp) > 1024:
         return fp
-    try:
-        _h = (urllib.parse.urlparse(url).hostname or '').lower()
-        if 'qpic.cn' in _h or _h.endswith('weixin.qq.com'):
-            _ref = 'https://mp.weixin.qq.com/'   # mmbiz only accepts its own referer
-        elif 'xhscdn' in _h or 'xiaohongshu' in _h:
-            _ref = 'https://www.xiaohongshu.com/'
-        else:
-            _ref = 'https://www.douyin.com/'
-        req = urllib.request.Request(url, headers={
-            'User-Agent': SEARCH_UA, 'Referer': _ref,
-            'Accept': 'image/avif,image/webp,image/*,*/*;q=0.8'})
-        _op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    data = _cover_fetch_bytes(url)
+    if not data or len(data) < 1024:
+        for cu in _xhs_canonical_urls(url):
+            data = _cover_fetch_bytes(cu)
+            if data and len(data) >= 1024:
+                break
+    if not data or len(data) < 1024:
+        data = None
         try:
-            data = _op.open(req, timeout=20).read()
-        except Exception as e1:
-            if '403' in str(e1):
-                return None          # 被限流，交给下一轮
-            data = urllib.request.urlopen(req, timeout=20).read()
-        if not data or len(data) < 1024:
-            return None
+            note_url = _cover_note_map().get(url)
+            if note_url:
+                log('[COVER] 封面直链失效，打开笔记取回：%s' % note_url[:80])
+                data = _cover_from_note(note_url)
+        except Exception as e:
+            log('[WARN] cover note fallback: %s' % str(e)[:100])
+    if not data or len(data) < 1024:
+        return None
+    try:
         with open(fp, 'wb') as f:
             f.write(data)
         return fp
     except Exception as e:
-        if '403' not in str(e):
-            log('[WARN] cover cache: %s' % str(e)[:80])
+        log('[WARN] cover cache write: %s' % str(e)[:80])
         return None
 
 def covers_warm(urls):
@@ -1909,11 +2474,24 @@ def build_xhs():
     def in_win(r):
         return str(r.get(u'\u53d1\u5e03\u65f6\u95f4') or '')[:10] >= lo_win
 
+    def _eng(r):
+        return to_int(r.get(u'\u70b9\u8d5e\u6570')) + to_int(r.get(u'\u6536\u85cf\u6570'))
+
+    def pick_added(n):
+        """n 天前首次入库的那一批（0=今天），按赞+藏排。"""
+        day = (datetime.date.today() - datetime.timedelta(days=n)).isoformat()
+        return sorted([r for r in rows if seen.get(row_key(r)) == day], key=_eng, reverse=True)
+
     def pick_pos():
-        # 全窗口展示：不再只看"今天新增的这一批"
-        sel = [r for r in rows if in_win(r)]
-        sel.sort(key=lambda r: to_int(r.get(u'\u8bc4\u8bba\u6570')), reverse=True)
-        return sel
+        """今天入库的；今天没有就退到近 3 天入库的。
+        绝不拿「近 30 天全表按累计评论」给选题排名——那是历史榜，不是今日新增。"""
+        for n in range(0, 4):
+            got = pick_added(n)
+            if got:
+                pick_pos.days = n
+                return got
+        pick_pos.days = -1
+        return []
 
     def pick_pub(day):
         sel = [r for r in rows if str(r.get(u'\u53d1\u5e03\u65f6\u95f4') or '').startswith(day)]
@@ -1960,9 +2538,11 @@ def build_xhs():
     min_today = int(xs.get('minToday', 5))
     groups = []
     today_rows = pick_pos()
-    # an empty "added today" group is noise - only show it when there is news
+    added_days = getattr(pick_pos, 'days', -1)
     if today_rows:
-        groups.append({'date': today, 'label': xs['labelToday'],
+        _lbl = (xs['labelToday'] if added_days == 0
+                else u'\u8fd1 %d \u5929\u65b0\u5165\u5e93' % (added_days + 1))
+        groups.append({'date': today, 'label': _lbl,
                        'items': [item(r) for r in today_rows[:max(top_n, 200)]],
                        'total': len(today_rows)})
     yrows = pick_pub(yday)
@@ -1975,15 +2555,34 @@ def build_xhs():
         if rec:
             groups.append({'date': '', 'label': xs.get('labelRecent') or '',
                            'items': [item(r) for r in rec], 'total': len(rec)})
+    # 2026-12-22：表里连续几天没有新入库时上面的 pick 全空 → groups=[] →
+    # 前端 mergeTopicData 抛 "no items"，回退到 11-17 的旧快照 topics-data.json
+    # （那份数据没有 cover 字段），页面看起来就是「封面全没了」。
+    # 这里兜底展示最近一次入库的一批，保证接口始终有最新真实数据。
+    if not groups:
+        last_day = max((v for v in seen.values() if isinstance(v, str)), default='')
+        batch = [r for r in rows if last_day and seen.get(row_key(r)) == last_day]
+        if not batch:
+            batch = sorted(rows, key=lambda r: str(r.get(u'\u53d1\u5e03\u65f6\u95f4') or ''),
+                           reverse=True)[:max(top_n, 60)]
+        batch.sort(key=_eng, reverse=True)
+        batch = batch[:max(top_n, 200)]
+        if batch:
+            _lbl = (u'\u6700\u8fd1\u4e00\u6279\uff08%s \u5165\u5e93\uff09' % last_day) if last_day \
+                else (xs.get('labelRecent') or u'\u6700\u8fd1\u4e00\u6279')
+            groups.append({'date': '', 'label': _lbl,
+                           'items': [item(r) for r in batch], 'total': len(batch)})
     # 今天真正新入库的条数（按首次见到日期统计，和「今日新增」分组同口径）
     new_in_today = sum(1 for _k, _v in seen.items() if _v == today)
     _new_rows = [r for r in rows if seen.get(row_key(r)) == today]
     _new_items = [item(r) for r in _new_rows[:300]]
+    win_total = len([r for r in rows if in_win(r)])
     return {'updatedAt': now_str(),
             'xhs': {'total': len(rows), 'groups': groups,
                     'addedToday': new_in_today,
                     'addedYesterday': len(yrows),
-                    'windowTotal': len(today_rows),
+                    'addedDays': added_days,
+                    'windowTotal': win_total,
                     'newItems': _new_items,
                     'tracked': len(seen), 'firstIndex': boot, 'batchBase': base}}
 
@@ -1993,6 +2592,8 @@ AI_OUT = os.path.join(BASE, 'out', 'ai')
 
 AI_SECTIONS = ('text', 'image', 'video')
 AI_SECTION_LABEL = {'text': '生文', 'image': '生图', 'video': '生视频'}
+# 默认只有这些境外接口走本地代理；其它请求直连，不用开全局 VPN，省流量
+_AI_PROXY_HOSTS = ('googleapis.com', 'google.com', 'googleusercontent.com', 'gstatic.com')
 
 
 def _ai_default():
@@ -2004,6 +2605,8 @@ def _ai_default():
         'temperature': None,
         'maxTokens': None,
         'size': '1024x1024',
+        'proxy': '',
+        'proxyHosts': '',
         'models': {'text': '', 'image': '', 'video': ''},
         'caps': {'text': False, 'image': False, 'video': False},
         'lastCheck': '',
@@ -2019,7 +2622,7 @@ def load_ai():
     except Exception:
         d = {}
     out = _ai_default()
-    for k in ('enabled', 'baseUrl', 'apiKey', 'model', 'temperature', 'maxTokens', 'size', 'lastCheck'):
+    for k in ('enabled', 'baseUrl', 'apiKey', 'model', 'temperature', 'maxTokens', 'size', 'proxy', 'proxyHosts', 'lastCheck'):
         if k in d and d.get(k) is not None:
             out[k] = d.get(k)
     for grp in ('models', 'caps'):
@@ -2036,6 +2639,7 @@ def load_ai():
         out['model'] = t.get('model') or ''
         out['enabled'] = bool(t.get('enabled'))
         out['models']['text'] = t.get('model') or ''
+    out['baseUrl'] = _norm_ai_base(out.get('baseUrl') or '')
     return out
 
 
@@ -2053,14 +2657,98 @@ def save_ai(d):
 def builtin_models():
     g = CFG['gzh']
     fp = (g.get('modelsFile') or '').strip()
-    if not fp or not os.path.isfile(fp):
-        # 开源版默认不带模型清单：没有就返回空列表，界面提示自行填接口
-        return []
+    models = []
+    # 开源版默认不带模型清单：文件不存在或读不出来都不报错，界面会提示自行填接口
+    if fp and os.path.isfile(fp):
+        try:
+            with io.open(fp, encoding='utf-8') as f:
+                models = json.load(f) or []
+        except Exception:
+            models = []
+    # 外部模型（Gemini 等）另存 data/builtin_extra.json：~/.workbuddy/models.json 会被桌面端改写，
+    # 写进去的条目会丢（2026-12-30 事故：15:12 被覆盖，选中 gemini-3.8 静默回落 deepseek）
+    extra_p = os.path.join(BASE, 'data', 'builtin_extra.json')
+    if os.path.isfile(extra_p):
+        try:
+            with io.open(extra_p, encoding='utf-8') as f:
+                extra = json.load(f) or []
+        except Exception:
+            extra = []
+        by_id = {x.get('id'): x for x in extra}
+        seen = set()
+        merged = []
+        for m in models:
+            mid = m.get('id')
+            merged.append(by_id.get(mid) or m)
+            seen.add(mid)
+        for x in extra:
+            if x.get('id') not in seen:
+                merged.append(x)
+        models = merged
+    return models
+
+
+def _extra_json_path():
+    return os.path.join(BASE, 'data', 'builtin_extra.json')
+
+
+def _extra_vendor(base):
+    host = ''
     try:
-        with io.open(fp, encoding='utf-8') as f:
-            return json.load(f) or []
+        host = (urllib.parse.urlparse(str(base or '')).netloc or '').lower()
     except Exception:
+        host = ''
+    if 'chatanywhere' in host:
+        return 'ChatAnywhere'
+    if 'google' in host:
+        return 'Google'
+    if 'deepseek' in host:
+        return 'DeepSeek'
+    if 'openai' in host:
+        return 'OpenAI'
+    m = re.search(r'([a-z0-9-]+)\.[a-z]+$', host)
+    return (m.group(1).capitalize() if m else '') or '外部'
+
+
+def register_builtin_extra(base, api_key, model_ids, proxy=''):
+    """外部接口自检通过后，把模型登记进「内置接口」的模型列表（data/builtin_extra.json）。
+    这样在「内置接口」下拉里选中就能直接用，不必再走外部接口开关。"""
+    base = str(base or '').strip().rstrip('/')
+    if base.endswith('/chat/completions'):
+        base = base[:-len('/chat/completions')]
+    if not base:
         return []
+    path = _extra_json_path()
+    try:
+        with io.open(path, encoding='utf-8') as f:
+            extra = json.load(f) or []
+    except Exception:
+        extra = []
+    vendor = _extra_vendor(base)
+    added = []
+    for mid in model_ids:
+        mid = str(mid or '').strip()
+        if not mid:
+            continue
+        item = {'id': mid, 'name': mid, 'vendor': vendor, 'url': base,
+                'apiKey': api_key or '', 'supportsToolCall': True,
+                'supportsImages': False, 'supportsReasoning': False,
+                'proxy': str(proxy or '').strip(), 'useCustomProtocol': False}
+        hit = False
+        for i, x in enumerate(extra):
+            if x.get('id') == mid:
+                extra[i] = item
+                hit = True
+                break
+        if not hit:
+            extra.append(item)
+        if mid not in added:
+            added.append(mid)
+    tmp = path + '.tmp'
+    with io.open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(extra, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+    return added
 
 
 def _mask_key(k):
@@ -2081,6 +2769,47 @@ def _join_url(base, path):
     return u + path
 
 
+def _norm_ai_base(u):
+    """把常见的接口地址写法规整成 OpenAI 兼容根路径。
+    Google Gemini 的兼容层在 /v1beta/openai，只填 /v1beta 所有请求都会 404。"""
+    s = str(u or '').strip().rstrip('/')
+    if not s:
+        return ''
+    low = s.lower()
+    if 'generativelanguage.googleapis.com' in low and not low.endswith('/openai'):
+        if re.search(r'/v1(beta)?(\d+)?$', low):
+            s = s + '/openai'
+        elif '/v1beta/' not in low and '/v1/' not in low:
+            s = s + '/v1beta/openai'
+    return s
+
+
+def _net_err_text(e, base=''):
+    """把底层网络错误翻成人话，别只丢一句 <urlopen error timed out>"""
+    s = str(e)
+    low = s.lower()
+    code = _http_code_of(e)
+    if code in (401, 403):
+        return '密钥不对或没有权限（HTTP %d）' % code
+    if code == 404:
+        return '接口地址不对（404），检查地址结尾是不是 /v1 或 /v1beta/openai'
+    if code == 429:
+        return '被限流了（429），稍等再试'
+    if 'timed out' in low or 'timeout' in low:
+        hint = '连接超时：这台电脑连不上这个接口地址'
+    elif 'getaddrinfo' in low or 'name or service not known' in low or 'temporary failure' in low:
+        hint = '域名解析失败：这台电脑上不了这个地址'
+    elif 'refused' in low:
+        hint = '连接被拒绝：接口地址或端口不对'
+    elif 'ssl' in low or 'certificate' in low:
+        hint = 'HTTPS 握手失败：可能是网络被拦截'
+    else:
+        hint = '连不上接口：' + s[:120]
+    if 'googleapis.com' in str(base or '').lower():
+        hint += '（Google 接口要本机能走代理：开 VPN 后在「本地代理」填 http://127.0.0.1:端口，或开全局模式）'
+    return hint
+
+
 def _http_code_of(err):
     try:
         return int(getattr(err, 'code', 0) or 0)
@@ -2088,21 +2817,61 @@ def _http_code_of(err):
         return 0
 
 
-def _post_json(url, payload, key, timeout=60):
+def _ai_proxy_for(url, proxy=None, hosts=None):
+    """只有需要翻墙的 AI 接口才走本机代理（比如快连「局域网」端口 127.0.0.1:33210），
+    其它请求照旧直连 —— 不用开全局模式，也不多走流量。"""
+    if proxy is None:
+        try:
+            proxy = load_ai().get('proxy') or ''
+        except Exception:
+            proxy = ''
+    p = str(proxy or '').strip()
+    if not p:
+        return ''
+    low = str(url or '').lower()
+    for local in ('://127.0.0.1', '://localhost', '://[::1]'):
+        if local in low:
+            return ''
+    if hosts is None:
+        try:
+            hosts = load_ai().get('proxyHosts') or ''
+        except Exception:
+            hosts = ''
+    if isinstance(hosts, str):
+        hosts = [x for x in re.split(r'[,，、;；\s]+', hosts) if x]
+    if not hosts:
+        hosts = list(_AI_PROXY_HOSTS)
+    if any(str(h).lower() in low for h in hosts):
+        return p
+    return ''
+
+
+def _ai_urlopen(req, timeout=60, proxy=None):
+    url = getattr(req, 'full_url', None) or str(req)
+    px = _ai_proxy_for(url, proxy)
+    if px:
+        if '://' not in px:
+            px = 'http://' + px
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({'http': px, 'https': px}))
+        return op.open(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def _post_json(url, payload, key, timeout=60, proxy=None):
     hdr = {'Content-Type': 'application/json'}
     if key:
         hdr['Authorization'] = 'Bearer ' + str(key)
     req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers=hdr)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _ai_urlopen(req, timeout, proxy) as r:
         return json.loads(r.read().decode('utf-8', 'replace'))
 
 
-def _get_json(url, key, timeout=20):
+def _get_json(url, key, timeout=20, proxy=None):
     hdr = {}
     if key:
         hdr['Authorization'] = 'Bearer ' + str(key)
     req = urllib.request.Request(url, headers=hdr)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with _ai_urlopen(req, timeout, proxy) as r:
         return json.loads(r.read().decode('utf-8', 'replace'))
 
 
@@ -2117,9 +2886,9 @@ def guess_kind(mid):
     return 'text'
 
 
-def _list_models(base, key):
+def _list_models(base, key, proxy=None):
     try:
-        j = _get_json(_join_url(base, '/models'), key, 25)
+        j = _get_json(_join_url(base, '/models'), key, 25, proxy)
     except Exception as e:
         return [], '拉取模型列表失败：' + str(e)[:120]
     ids = []
@@ -2137,11 +2906,32 @@ def ai_probe_text(sec):
     url = _join_url(sec.get('baseUrl'), '/chat/completions')
     if not url or not sec.get('model'):
         return {'ok': False, 'error': '没填接口地址或模型名'}
-    payload = {'model': sec['model'], 'stream': False, 'max_tokens': 24,
+    # max_tokens 留太小时，带思考模式的模型（如 gemini-2.5-flash）会把额度全用在思考上，
+    # 返回 content 为空 —— 自检会误判「接口通了但没返回文字」。给足 512。
+    payload = {'model': sec['model'], 'stream': False, 'max_tokens': 512,
                'messages': [{'role': 'user', 'content': '只回复两个字：正常'}]}
     t0 = time.time()
+    # 模型偶发 503（high demand）是暂时的，自检重试两次再判失败，避免把还能用的模型误判成不可用
+    j = None
+    last_err = None
+    import urllib.error as _ue
+    for _attempt in range(3):
+        try:
+            j = _post_json(url, payload, sec.get('apiKey'), 120, sec.get('proxy'))
+            last_err = None
+            break
+        except _ue.HTTPError as e:
+            last_err = e
+            if e.code == 503 and _attempt < 2:
+                time.sleep(3 + 3 * _attempt)
+                continue
+            break
+        except Exception as e:
+            last_err = e
+            break
     try:
-        j = _post_json(url, payload, sec.get('apiKey'), 60)
+        if last_err is not None:
+            raise last_err
         txt = ''
         try:
             txt = j['choices'][0]['message'].get('content') or ''
@@ -2152,7 +2942,8 @@ def ai_probe_text(sec):
                     'error': '接口通了但没返回文字：' + json.dumps(j)[:120]}
         return {'ok': True, 'ms': int((time.time() - t0) * 1000), 'reply': str(txt).strip()[:40]}
     except Exception as e:
-        return {'ok': False, 'ms': int((time.time() - t0) * 1000), 'error': str(e)[:160]}
+        return {'ok': False, 'ms': int((time.time() - t0) * 1000),
+                'error': _net_err_text(e, sec.get('baseUrl'))[:200]}
 
 
 def ai_probe_image(sec, save_dir=None, prompt=None):
@@ -2164,7 +2955,7 @@ def ai_probe_image(sec, save_dir=None, prompt=None):
                'n': 1, 'size': sec.get('size') or '1024x1024', 'response_format': 'b64_json'}
     t0 = time.time()
     try:
-        j = _post_json(url, payload, sec.get('apiKey'), 180)
+        j = _post_json(url, payload, sec.get('apiKey'), 180, sec.get('proxy'))
     except Exception as e:
         hint = '该接口没有 /images/generations，判定为不支持生图' if _http_code_of(e) in (404, 405) else ''
         return {'ok': False, 'ms': int((time.time() - t0) * 1000), 'error': hint or str(e)[:160]}
@@ -2189,7 +2980,7 @@ def ai_probe_image(sec, save_dir=None, prompt=None):
                 f.write(base64.b64decode(b64))
         else:
             with open(path, 'wb') as f:
-                f.write(urllib.request.urlopen(link, timeout=90).read())
+                f.write(_ai_urlopen(link, 90, sec.get('proxy')).read())
     except Exception:
         path = ''
     return {'ok': True, 'ms': int((time.time() - t0) * 1000),
@@ -2206,7 +2997,7 @@ def ai_probe_video(sec):
                    'prompt': 'a blue dot slowly moving on white', 'duration': 3}
         t0 = time.time()
         try:
-            j = _post_json(url, payload, sec.get('apiKey'), 120)
+            j = _post_json(url, payload, sec.get('apiKey'), 120, sec.get('proxy'))
             jid = j.get('id') or j.get('task_id') or j.get('job_id') or ''
             u = ''
             try:
@@ -2249,18 +3040,25 @@ def ai_effective(section='text'):
             m = x
             break
     if m is None and models:
+        try:
+            log('[AI] 警告：模型列表里没有 %r，回落到 %r' % (mid, models[0].get('id')))
+        except Exception:
+            pass
         m = models[0]
     if not m:
         return None
-    return {'source': 'builtin', 'section': 'text', 'model': m.get('id'), 'url': m.get('url'),
+    u = _join_url(m.get('url'), '/chat/completions')
+    return {'source': 'builtin', 'section': 'text', 'model': m.get('id'), 'url': u,
             'apiKey': m.get('apiKey') or '', 'temperature': CFG['gzh'].get('temperature'),
-            'maxTokens': None, 'size': '', 'vision': bool(m.get('supportsImages'))}
+            'maxTokens': None, 'size': '', 'vision': bool(m.get('supportsImages')),
+            'proxy': m.get('proxy') or ''}
 
 
 def ai_public():
     a = load_ai()
     text_eff = ai_effective('text') or {}
-    models = [{'id': x.get('id'), 'url': x.get('url'), 'vision': bool(x.get('supportsImages'))}
+    models = [{'id': x.get('id'), 'url': x.get('url'), 'vendor': x.get('vendor') or '',
+               'vision': bool(x.get('supportsImages'))}
               for x in builtin_models()]
     return {
         'current': {
@@ -2279,6 +3077,8 @@ def ai_public():
             'temperature': a.get('temperature'),
             'maxTokens': a.get('maxTokens'),
             'size': a.get('size') or '',
+            'proxy': a.get('proxy') or '',
+            'proxyHosts': a.get('proxyHosts') or '',
             'models': a.get('models') or {},
             'caps': a.get('caps') or {},
             'lastCheck': a.get('lastCheck') or '',
@@ -2292,15 +3092,17 @@ def ai_detect(cfg):
     base = str(cfg.get('baseUrl') or '').strip()
     key = str(cfg.get('apiKey') or '').strip()
     prefer = str(cfg.get('model') or '').strip()
+    # 模型名支持一次填多个（逗号 / 顿号 / 空格分隔），按顺序当候选
+    prefer_list = [x for x in re.split(r'[,，、;；\s]+', prefer) if x]
     size = str(cfg.get('size') or '1024x1024')
     if not base:
         return {'ok': False, 'error': '没填接口地址'}
 
-    ids, list_err = _list_models(base, key)
+    ids, list_err = _list_models(base, key, cfg.get('proxy'))
     catalog = [{'id': i, 'kind': guess_kind(i)} for i in ids]
-    if prefer:
-        catalog = [c for c in catalog if c['id'] != prefer]
-        catalog.insert(0, {'id': prefer, 'kind': guess_kind(prefer)})
+    for p in reversed(prefer_list):
+        catalog = [c for c in catalog if c['id'] != p]
+        catalog.insert(0, {'id': p, 'kind': guess_kind(p)})
 
     caps = {'text': False, 'image': False, 'video': False}
     picked = {'text': '', 'image': '', 'video': ''}
@@ -2311,15 +3113,18 @@ def ai_detect(cfg):
 
     for kind in AI_SECTIONS:
         cands = [c['id'] for c in catalog if c['kind'] == kind]
-        if kind == 'text' and prefer and prefer not in cands:
-            cands = [prefer] + cands
+        if kind == 'text' and prefer_list:
+            for p in reversed(prefer_list):
+                if p not in cands:
+                    cands.insert(0, p)
         cands = cands[:3]
         if not cands:
             detail[kind] = {'ok': False, 'error': '模型列表里没找到%s类模型' % AI_SECTION_LABEL[kind]}
             continue
         last = {}
         for mid in cands:
-            sec = {'baseUrl': base, 'model': mid, 'apiKey': key, 'size': size}
+            sec = {'baseUrl': base, 'model': mid, 'apiKey': key, 'size': size,
+                   'proxy': cfg.get('proxy')}
             if kind == 'text':
                 r = ai_probe_text(sec)
             elif kind == 'image':
@@ -2363,15 +3168,22 @@ def call_llm(prompt, maxtok=2600, temperature=None):
         data=json.dumps(payload).encode('utf-8'),
         headers={'Content-Type': 'application/json',
                  'Authorization': 'Bearer ' + str(eff.get('apiKey', ''))})
-    raw = urllib.request.urlopen(req, timeout=120).read().decode('utf-8', 'replace')
+    raw = _ai_urlopen(req, 120, eff.get('proxy') or None).read().decode('utf-8', 'replace')
     j = json.loads(raw)
     return j['choices'][0]['message'].get('content') or ''
 
 
 def _vision_model():
     g = CFG['gzh']
-    with io.open(g['modelsFile'], encoding='utf-8') as f:
-        models = json.load(f)
+    fp = (g.get('modelsFile') or '').strip()
+    models = []
+    # 开源版默认不带模型清单：文件不存在或读不出来都不报错，界面会提示自行填接口
+    if fp and os.path.isfile(fp):
+        try:
+            with io.open(fp, encoding='utf-8') as f:
+                models = json.load(f) or []
+        except Exception:
+            models = []
     for mid in ('hy4flash', 'deepseek-v4.1-flash', 'glm-5.3', 'kimi-k3.1-pro'):
         for x in models:
             if x.get('id') == mid:
@@ -2421,7 +3233,7 @@ def call_vision(prompt, image_path, maxtok=1000):
         m['url'], data=json.dumps(payload).encode('utf-8'),
         headers={'Content-Type': 'application/json',
                  'Authorization': 'Bearer ' + str(m.get('apiKey', ''))})
-    raw = urllib.request.urlopen(req, timeout=300).read().decode('utf-8', 'replace')
+    raw = _ai_urlopen(req, 300).read().decode('utf-8', 'replace')
     j = json.loads(raw)
     return j['choices'][0]['message'].get('content') or ''
 
@@ -2849,7 +3661,7 @@ YXER_DIR = os.path.join(BASE, 'engine', 'yxer-multi')
 
 
 def _xhs_accounts():
-    """从发布引擎的账号表里取小红书账号（排除用户要求禁用的阿柚）"""
+    """从发布引擎的账号表里取小红书账号（跳过禁用名单里的账号）"""
     fp = os.path.join(YXER_DIR, 'data', 'accounts.json')
     out = []
     try:
@@ -2860,7 +3672,7 @@ def _xhs_accounts():
                 out.append({'id': a.get('id'), 'nickname': a.get('nickname') or ''})
     except Exception:
         pass
-    ban = 'xiaohongshu-653b1d8a0000000002010287'   # 阿柚：用户明确不许再动
+    ban = 'xiaohongshu-000000000000000000000000'   # 示例：禁用名单里的账号 ID，按需改成你自己的
     return [a for a in out if a['id'] != ban]
 
 
@@ -3215,6 +4027,22 @@ def _dash_data_dirs():
     return [d for d in cands if os.path.isdir(d)]
 
 
+def _daily_mtime(date_str):
+    """某个日期快照文件的修改时间（用于「数据截至」显示）。找不到就返回当前时间。"""
+    if not date_str:
+        return ''
+    for d in _dash_data_dirs():
+        fp = os.path.join(d, 'daily', date_str + '.json')
+        if os.path.isfile(fp):
+            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
+    # 退一步：index.json 的时间
+    for d in _dash_data_dirs():
+        fp = os.path.join(d, 'index.json')
+        if os.path.isfile(fp):
+            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
+    return ''
+
+
 def _daily_series(n=30):
     """读最近的每日快照。
 
@@ -3254,20 +4082,94 @@ def _daily_series(n=30):
     return []
 
 
-def _daily_mtime(date_str):
-    """某个日期快照文件的修改时间（用于「数据截至」显示）。找不到就返回当前时间。"""
-    if not date_str:
-        return ''
-    for d in _dash_data_dirs():
-        fp = os.path.join(d, 'daily', date_str + '.json')
-        if os.path.isfile(fp):
-            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
-    # 退一步：index.json 的时间
-    for d in _dash_data_dirs():
-        fp = os.path.join(d, 'index.json')
-        if os.path.isfile(fp):
-            return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(os.path.getmtime(fp)))
-    return ''
+PUB_LOG = os.path.join(BASE, 'data', 'pub_log.json')
+
+
+def _pkg_spec(root, pkg_date):
+    """今日发布包的分组明细 json。
+
+    2026-12-14 事故：这里原来硬编码 _daily/today.json。那份文件停在 12-11 08:36，
+    首页卡片就把三天前的 4 条标题当成「今日发布包」（显示「4 篇 · 08:53 生成」），
+    而当天真正同步进草稿箱的是 today_1214.json 里的 6 条 —— 用户看到的
+    「这里没有同步更新」就是这个原因。发布包按日期分目录存，明细必须跟着日期走。
+
+    查找顺序（都要求 spec['date'] 与发布包日期一致，避免拿错）：
+      ① today_<MMDD>.json —— 正常路径，一次命中；
+      ② _daily 下任意 today*.json（按 mtime 倒序）—— 兼容 today4 / *_backup 这类历史命名；
+      ③ 都对不上时退回第一份能读的（宁可少显示，也不假装那天有内容）。
+    """
+    daily = os.path.join(root, '_daily')
+    if not pkg_date or not os.path.isdir(daily):
+        return {}
+    md = pkg_date[5:7] + pkg_date[8:10]
+    cands = []
+    fp = os.path.join(daily, 'today_%s.json' % md)
+    if os.path.isfile(fp):
+        cands.append(fp)
+    try:
+        rest = []
+        for fn in os.listdir(daily):
+            low = fn.lower()
+            if not low.startswith('today') or not low.endswith('.json'):
+                continue
+            p = os.path.join(daily, fn)
+            rest.append((os.path.getmtime(p), p))
+        rest.sort(reverse=True)
+        cands += [p for _, p in rest if p not in cands]
+    except Exception:
+        pass
+    first = {}
+    for p in cands:
+        try:
+            with io.open(p, encoding='utf-8') as f:
+                spec = json.load(f)
+        except Exception:
+            continue
+        if not first:
+            first = spec
+        if (spec.get('date') or '') == pkg_date:
+            return spec
+    return first
+
+
+def _pub_mark(kind, ok, n=0, note=''):
+    """记一条同步结果，供首页卡片显示「xx:xx 已同步」。
+
+    2026-12-14 之前代码里一处记录都没有（grep 只有两行注释），
+    卡片只能显示「生成时间」，用户没法判断文章到底进没进草稿箱。
+    只保留最近 60 条，文件很小。
+    """
+    try:
+        rec = []
+        if os.path.isfile(PUB_LOG):
+            with io.open(PUB_LOG, encoding='utf-8') as f:
+                rec = (json.load(f) or {}).get('items') or []
+        rec.append({'at': time.strftime('%Y-%m-%d %H:%M:%S'), 'kind': kind,
+                    'ok': bool(ok), 'n': int(n or 0), 'note': (note or '')[:120]})
+        d = os.path.dirname(PUB_LOG)
+        if d and not os.path.isdir(d):
+            os.makedirs(d)
+        with io.open(PUB_LOG, 'w', encoding='utf-8') as f:
+            json.dump({'items': rec[-60:]}, f, ensure_ascii=False, indent=1)
+        return True
+    except Exception as e:
+        log('[PUB] 同步记录写入失败：%s' % str(e)[:100])
+        return False
+
+
+def _pub_today(kind='wechat_multi'):
+    """今天最后一次成功的同步记录（没有就返回 {}）。"""
+    try:
+        if not os.path.isfile(PUB_LOG):
+            return {}
+        with io.open(PUB_LOG, encoding='utf-8') as f:
+            rec = (json.load(f) or {}).get('items') or []
+    except Exception:
+        return {}
+    day = time.strftime('%Y-%m-%d')
+    hits = [x for x in rec if x.get('kind') == kind and x.get('ok')
+            and (x.get('at') or '').startswith(day)]
+    return hits[-1] if hits else {}
 
 
 def home_summary():
@@ -3298,17 +4200,19 @@ def home_summary():
                 url = '/out/pkg/%s/%s' % (latest, urllib.parse.quote(name))
                 built_at = time.strftime('%m-%d %H:%M', time.localtime(os.path.getmtime(fp_html)))
         groups = []
-        spec_fp = os.path.join(root, '_daily', 'today.json')
-        if os.path.isfile(spec_fp):
-            with io.open(spec_fp, encoding='utf-8') as f:
-                spec = json.load(f)
-            for acc in (spec.get('accounts') or []):
-                items = [{'title': (it.get('title') or '')[:60], 'sec': it.get('sec') or ''}
-                         for it in (acc.get('items') or [])]
-                groups.append({'name': acc.get('account') or '', 'count': len(items), 'items': items})
+        # 明细必须跟着发布包日期走（原来写死 today.json，停更就会把旧内容当今日）
+        spec = _pkg_spec(root, latest)
+        for acc in ((spec or {}).get('accounts') or []):
+            items = [{'title': (it.get('title') or '')[:60], 'sec': it.get('sec') or ''}
+                     for it in (acc.get('items') or [])]
+            groups.append({'name': acc.get('account') or '', 'count': len(items), 'items': items})
+        syn = _pub_today('wechat_multi') if latest == today else {}
         out['pkg'] = {'date': latest, 'isToday': latest == today, 'url': url,
                       'builtAt': built_at, 'count': len(dates), 'groups': groups,
-                      'total': sum(g['count'] for g in groups)}
+                      'total': sum(g['count'] for g in groups),
+                      'specDate': (spec or {}).get('date') or '',
+                      'syncedAt': (syn.get('at') or '')[11:16],
+                      'syncedCount': syn.get('n') or 0}
     except Exception as e:
         out['pkg'] = {'error': str(e)[:80]}
 
@@ -3479,49 +4383,273 @@ def home_summary():
     return out
 
 
-def pub_wechat_multi(acc, arts, base_dir='', preview=False):
-    """公众号多图文一步到位：一个浏览器进程里建骨架 + 逐篇套富文本 + 保存草稿。
-    不经过发布引擎（避免抢 profile），不写系统剪贴板，窗口离屏。"""
-    script = os.path.join(YXER_DIR, 'publish_all_in_one.py')
-    if not os.path.isfile(script):
-        return {'ok': False, 'error': '缺少 publish_all_in_one.py'}
-    # 用户可能正开着该账号的创作中心窗口，先关掉释放浏览器目录，否则脚本起不来
+# ---------- 外部浏览器发布（走用户已登录的 Chrome / Edge） ----------
+def _ext_pub_script():
+    return os.path.join(YXER_DIR, 'publish_ext.py')
+
+
+def _img_roots():
+    """正文里的图片可能是相对路径，相对谁不一定：工作台目录、引擎目录、
+    或者当天（最近几天）的发布包目录。都当候选根交给 publish_ext.py 去试。"""
+    roots = [BASE, YXER_DIR]
+    pkg = os.path.join(os.path.dirname(BASE), u'公众号每日发布包')
     try:
-        pub_call('POST', '/sessions/%s/close' % urllib.parse.quote(acc), {}, timeout=30)
-        time.sleep(1.2)
+        names = []
+        for n in os.listdir(pkg):
+            parts = n.split('-')
+            if len(parts) == 3 and all(p.isdigit() for p in parts):
+                names.append(n)
+        names.sort(reverse=True)
+        for n in names[:5]:
+            roots.append(os.path.join(pkg, n))
     except Exception:
         pass
-    tmp = os.path.join(BASE, 'data', '_multi_%d.json' % int(time.time() * 1000))
+    return roots
+
+
+def pub_ext(task, payload, nick, original='0', dry_run=False, stop_before=False, timeout=900):
+    """调 publish_ext.py：用 bsk 桥驱动用户自己的浏览器，不新起 profile、不用扫码。"""
+    script = _ext_pub_script()
+    if not os.path.isfile(script):
+        return {'ok': False, 'error': '缺少 publish_ext.py'}
+    tmp = os.path.join(BASE, 'data', '_extpub_%d.json' % int(time.time() * 1000))
     try:
+        if task == 'wechat' and isinstance(payload, dict) and not payload.get('base_dirs'):
+            payload = dict(payload, base_dirs=_img_roots())
         with io.open(tmp, 'w', encoding='utf-8') as f:
-            json.dump({'articles': arts}, f, ensure_ascii=False)
-        cmd = [PY_PW, script, '--account', acc, '--json', tmp, '--base-dir', base_dir or '']
-        # 原创声明：智研圆桌标原创；教研前线一律转载不标（用户 2026-12-03 定）
-        _orig = '1' if ('ahp' in acc.lower() or u'\u5706\u684c' in acc) else '0'
-        cmd.extend(['--original', _orig])
-        log('[PUB] account=%s original=%s' % (acc, _orig))
-        if preview:
-            cmd.append('--preview')
+            json.dump(payload, f, ensure_ascii=False)
+        cmd = [PY_PW, script, '--task', task, '--json', tmp, '--nick', nick or '',
+               '--original', str(original)]
+        if dry_run:
+            cmd.append('--dry-run')
+        if stop_before:
+            cmd.append('--stop-before')
+        log('[EXT] %s nick=%s' % (task, nick))
+        _env = dict(os.environ)
+        _env['PYTHONIOENCODING'] = 'utf-8'
+        _env['PYTHONUTF8'] = '1'
         pr = subprocess.run(cmd, cwd=YXER_DIR, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            timeout=900,
+                            timeout=timeout, env=_env,
                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         out = (pr.stdout or b'').decode('utf-8', 'replace')
         err = (pr.stderr or b'').decode('utf-8', 'replace')
         for line in out.splitlines():
-            print('[PUB] ' + line, flush=True)
+            if line.startswith('['):
+                print('[EXT] ' + line, flush=True)
         lines = [x for x in out.splitlines() if x.strip().startswith('{')]
         if not lines:
-            return {'ok': False, 'error': '脚本无输出：' + (err or out)[-160:]}
-        return json.loads(lines[-1])
+            return {'ok': False, 'error': '发布脚本无输出：' + (err or out)[-200:]}
+        d = json.loads(lines[-1])
+        d['via'] = 'external'
+        return d
     except subprocess.TimeoutExpired:
-        return {'ok': False, 'error': '发布超时（>15 分钟）'}
+        return {'ok': False, 'error': '外部浏览器发布超时（%d 秒）' % timeout}
     except Exception as e:
-        return {'ok': False, 'error': '%s: %s' % (type(e).__name__, str(e)[:150])}
+        return {'ok': False, 'error': '%s: %s' % (type(e).__name__, str(e)[:160])}
     finally:
         try:
             os.remove(tmp)
         except Exception:
             pass
+
+
+def _pub_accounts():
+    try:
+        with io.open(os.path.join(PUB_DIR, 'data', 'accounts.json'), encoding='utf-8') as f:
+            return json.load(f) or []
+    except Exception:
+        return []
+
+
+def pub_ext_dispatch(req):
+    """内容发布改走外部浏览器：公众号文章、小红书图文。
+
+    返回 None 表示这次请求交回原来的引擎处理（视频号、抖音、多账号批量等）。
+    """
+    ids = req.get('accountIds') or []
+    content = req.get('content') or {}
+    if len(ids) != 1 or not isinstance(content, dict):
+        return None
+    acc = next((a for a in _pub_accounts() if a.get('id') == ids[0]), None)
+    if not acc:
+        return None
+    plat = acc.get('platform')
+    nick = acc.get('nickname') or ''
+    ctype = content.get('type') or 'article'
+    opt = req.get('options') or {}
+
+    if plat == 'wechat_mp' and ctype == 'article':
+        html = content.get('html') or ''
+        if not html:
+            return {'ok': False, 'error': '正文是空的，没法发'}
+        title = _mp_fit_title(content.get('title') or '')
+        orig = '1' if (u'\u5706\u684c' in nick) else '0'
+        return pub_ext('wechat', {'articles': [{'title': title, 'html': html}], 'base_dir': BASE},
+                       nick, original=orig)
+
+    if plat == 'xiaohongshu' and ctype == 'image':
+        imgs = []
+        for x in (content.get('images') or []):
+            fp = str(x or '')
+            if not fp:
+                continue
+            if not os.path.isabs(fp):
+                fp = os.path.normpath(os.path.join(BASE, fp.replace('\\', '/')))
+            imgs.append(fp)
+        if not imgs:
+            return {'ok': False, 'error': '没有图片，没法发小红书'}
+        return pub_ext('xhs', {'title': content.get('title') or '', 'desc': content.get('desc') or '',
+                               'tags': content.get('tags') or [], 'images': imgs},
+                       nick, stop_before=bool(opt.get('stopBeforePublish')))
+
+    if plat == 'channels' and ctype == 'video':
+        video = str(content.get('video') or '')
+        if not video:
+            return {'ok': False, 'error': '没有视频文件'}
+        if not os.path.isabs(video):
+            video = os.path.normpath(os.path.join(BASE, video.replace('\\', '/')))
+        if not os.path.isfile(video):
+            return {'ok': False, 'error': '视频文件不存在：%s' % video}
+        return pub_ext('sph', {'title': content.get('title') or '',
+                               'desc': content.get('desc') or '',
+                               'tags': content.get('tags') or [],
+                               'video': video},
+                       nick, stop_before=bool(opt.get('stopBeforePublish')), timeout=1800)
+
+    return None
+
+
+_PW_STATE = {'ok': None, 'installed_at': 0.0}
+
+
+def _pw_ready():
+    """兜底引擎的解释器（PY_PW）里有没有 playwright。
+
+    2026-12-14 / 2026-12-18 两次事故：WorkBuddy 的 python 3.13.12 环境里
+    playwright 会静默消失（环境更新后被清掉），同步按钮走到兜底引擎时
+    子进程 import 就崩，前端只看到「脚本无输出：... ModuleNotFoundError:
+    No module named 'playwright'」——对用户是天书。
+
+    2026-12-18 修：以前把探测结果（True）永久缓存在进程里，服务不重启就
+    一直以为依赖还在；环境被清后每次直接跳过检查、次次崩。改成每次发布
+    都重新探测（几十毫秒），缺了自动补装一次（同进程最多每 10 分钟试装
+    一次，避免每次点击都等 pip）。
+    """
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+    def _probe():
+        try:
+            pr = subprocess.run([PY_PW, '-c', 'import playwright'],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=90, creationflags=flags)
+            return pr.returncode == 0
+        except Exception:
+            return False
+
+    if _probe():
+        _PW_STATE['ok'] = True
+        return True
+    now = time.time()
+    if now - float(_PW_STATE.get('installed_at') or 0) < 600:
+        _PW_STATE['ok'] = False
+        return False  # 10 分钟内刚装过还是不行，别反复等 pip
+    _PW_STATE['installed_at'] = now
+    log('[PUB] 兜底引擎缺少 playwright，尝试自动补装')
+    try:
+        subprocess.run([PY_PW, '-m', 'pip', 'install', '--disable-pip-version-check',
+                        '--no-warn-script-location', 'playwright'],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=600, creationflags=flags)
+    except Exception as e:
+        log('[PUB] playwright 自动补装异常：%s' % str(e)[:120])
+    _PW_STATE['ok'] = _probe()
+    log('[PUB] playwright 补装结果：%s' % ('可用' if _PW_STATE['ok'] else '仍不可用'))
+    return _PW_STATE['ok']
+
+
+def _mp_original(acc, nick):
+    """公众号原创声明开关：默认只在示例学术号（AHP）标原创（'1'）。
+
+    示例教育号（JXY）走的是转载/情报，一律 '0'（不标原创）。
+    这里先按账号名判死，再看 id，避免哪天 id 变了又误标。
+    """
+    tag = ((acc or '') + '|' + (nick or ''))
+    if u'\u6559\u80b2\u5b66\u82d1' in tag or 'jxy' in tag.lower():
+        return '0'
+    low = tag.lower()
+    return '1' if ('ahp' in low or u'\u5706\u684c' in tag) else '0'
+
+
+INLINE_IMG_DIR = os.path.join(BASE, 'data', '_sync_inline')
+
+
+def _extract_data_imgs(arts):
+    """把正文里 base64 内嵌图落成磁盘文件并标 data-local（大牛论文写作 HTML 用）。
+
+    publish_ext.prep_files 遇到 src="data:..." 直接跳过，不落盘就传不进公众号图床，
+    同步出来的草稿正文会缺图。落盘后 prep_files 按 data-local 拷贝、上传、换 cdn。
+    返回落盘张数。
+    """
+    n = [0]
+
+    def repl(m):
+        tag = m.group(0)
+        sm = re.search(r'src=["\']data:image/([a-zA-Z0-9.+-]+);base64,([^"\']+)["\']', tag, re.I)
+        if not sm:
+            return tag
+        ext = {'jpeg': 'jpg', 'jpg': 'jpg', 'png': 'png', 'gif': 'gif', 'webp': 'webp'}.get(sm.group(1).lower(), 'jpg')
+        try:
+            raw = base64.b64decode(sm.group(2))
+        except Exception:
+            return tag
+        h = hashlib.md5(raw).hexdigest()[:16]
+        fp = os.path.join(INLINE_IMG_DIR, 'inl_' + h + '.' + ext)
+        try:
+            if not os.path.isdir(INLINE_IMG_DIR):
+                os.makedirs(INLINE_IMG_DIR)
+            if not os.path.isfile(fp):
+                with open(fp, 'wb') as f:
+                    f.write(raw)
+        except Exception:
+            return tag
+        n[0] += 1
+        tag = re.sub(r'\sdata-local=["\'][^"\']*["\']', '', tag)
+        return tag.replace('<img', '<img data-local="' + fp.replace('\\', '/') + '"', 1)
+
+    for a in arts:
+        h = a.get('html') or ''
+        if 'data:image/' in h:
+            a['html'] = re.sub(r'<img\b[^>]*>', repl, h, flags=re.I)
+    return n[0]
+
+
+def pub_wechat_multi(acc, arts, base_dir='', preview=False, nickname=''):
+    """公众号多图文一步到位：只走外部浏览器（用户自己登录的 Chrome / Edge）。
+
+    2026-12-29 用户明确要求「直接调用外部浏览器」：不再退回本机独立 profile 引擎
+    （那条路登录态过期会弹「扫码」，和用户浏览器是两套登录态，且用户已多次拒绝）。
+    外部浏览器没开时 publish_ext.py 会自动把它打开再等扩展连上。
+    """
+    try:
+        _nick = nickname or ''
+        if not _nick:
+            for a in _pub_accounts():
+                if a.get('id') == acc:
+                    _nick = a.get('nickname') or ''
+                    break
+        # 示例教育号恒为 0（转载），示例学术号才标原创；判定集中在 _mp_original()
+        _orig = _mp_original(acc, _nick)
+        _ext = pub_ext('wechat', {'articles': arts, 'base_dir': base_dir or ''},
+                       _nick, original=_orig)
+        if not _ext.get('ok'):
+            err = str(_ext.get('error') or '外部浏览器同步失败')
+            err = err.replace('请在那个浏览器里登录后重试', '请在浏览器里登录后再点一次同步')
+            err = err.replace('已连接的浏览器里没有登录', '外部浏览器里没有登录')
+            _ext['error'] = err
+        _ext['via'] = 'external'
+        return _ext
+    except Exception as e:
+        return {'ok': False, 'error': '%s: %s' % (type(e).__name__, str(e)[:160])}
 
 
 def xhs_borrow():
@@ -3545,10 +4673,9 @@ def xhs_borrow():
                 except Exception:
                     got = {}
             if not got:
-                # node missing on PATH or the script crashed: report the real reason
-                # instead of a useless 'no output'
-                tail = (err.strip().splitlines() or ['无输出'])[-1][:160]
-                got = {'ok': False, 'reason': tail, 'nodeRc': pr.returncode}
+                # node 起不来（PATH 里没有 node）或脚本崩了：把真实原因带回去，别只说"无输出"
+                why = (err.strip().splitlines() or ['无输出'])[-1][:160] if not pr.returncode == 0 or err.strip() else '无输出'
+                got = {'ok': False, 'reason': why, 'nodeRc': pr.returncode}
             if got.get('ok') and got.get('hasSession'):
                 d = got
                 d['browser'] = br
@@ -3981,8 +5108,7 @@ def render_cards(cid, data, theme):
         os.makedirs(outd)
     script = c.get('skillScript')
     if not script or not os.path.isfile(script):
-        raise RuntimeError('套图渲染脚本未安装（skills/xiaohongshu-carousel）。'
-                           '装上后可一键出图；不装也能用「复制文案」手动排。当前查找路径：%s' % script)
+        raise RuntimeError('carousel skill script not found: %s' % script)
     py = c.get('python') or _child_python()
     cmd = [py, script, '--input', jp, '--out', outd, '--theme', theme,
            '--scale', str(c.get('scale', 2))]
@@ -3991,8 +5117,8 @@ def render_cards(cid, data, theme):
     rc, ob, eb = run_child(cmd, timeout=300)
     if rc != 0:
         msg = (eb or ob).decode('utf-8', 'replace')
-        log('[WARN] cards render rc=%s py=%s out=%s err=%s' % (
-            rc, py, outd, msg[-200:].replace('\n', ' ')))
+        log('[WARN] cards render rc=%s py=%s cwd=%s out=%s err=%s' % (
+            rc, py, os.getcwd(), outd, msg[-200:].replace('\n', ' ')))
         raise RuntimeError('render failed: ' + (msg[-300:] or ('rc=%s' % rc)))
     files = [f for f in os.listdir(outd) if f.lower().endswith('.png')]
     files.sort(key=lambda x: (0 if x == 'cover.png' else 1, x))
@@ -4340,7 +5466,8 @@ def measure_pages(cid, data, theme):
     env['PYTHONUTF8'] = '1'
     cmd = [_card_py(), script, '--input', jp, '--theme', theme]
     try:
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, env=env)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=180, env=env)
         out = (r.stdout or b'').decode('utf-8', 'replace')
     except Exception as e:
         log('[WARN] preview failed: %s' % str(e)[:100])
@@ -4617,6 +5744,7 @@ def load_promo_scan(max_age=8 * 3600):
         env = dict(os.environ)
         env['PYTHONIOENCODING'] = 'utf-8'
         subprocess.run([_child_python(), script], cwd=BASE, env=env, timeout=300,
+                       stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except Exception as e:
         log('[WARN] promo scan failed: %s' % str(e)[:200])
@@ -4765,9 +5893,22 @@ VID_TITLE = u'\u6807\u9898'
 VID_LIKE = u'\u70b9\u8d5e\u6570'
 VID_COL = u'\u6536\u85cf\u6570'
 VID_CMT = u'\u8bc4\u8bba\u6570'
-VID_AUTH = u'\u535a\u4e3b\u6635\u79f0'
+VID_AUTH = u'\u535a\u4e3b\u540d\u79f0'
+# 2026-12-14：这里原来写的是「博主昵称」，而飞书《小红书视频笔记采集》表里那一列叫
+# 「博主名称」——差一个字，r.get() 恒为 None，于是视频选题每张卡片的作者位都是「—」。
+# 顺手留几个别名兜底，以后表头再改名字也不会整列变空。
+VID_AUTH_ALT = (u'\u535a\u4e3b\u6635\u79f0', u'\u4f5c\u8005', u'\u6635\u79f0')
 VID_URL = u'\u7b14\u8bb0\u94fe\u63a5'
 NOTE_TS = re.compile(r'/(?:explore|discovery/item)/([0-9a-f]{24})')
+
+
+def _vid_auth(r):
+    """作者名：优先「博主名称」，再退别名；飞书空值会来 'None' 字符串，一并挡掉。"""
+    for k in (VID_AUTH,) + VID_AUTH_ALT:
+        v = (r.get(k) or '').strip()
+        if v and v not in ('None', 'none', 'nan'):
+            return v
+    return ''
 
 
 def note_ts(url):
@@ -4842,37 +5983,61 @@ def build_video():
         uniq.append({
             'k': k,
             't': title, 'url': clean_url(r.get(VID_URL)),
-            'b': (r.get(VID_AUTH) or '').strip(),
+            'b': _vid_auth(r),
             'l': l, 'col': col, 'c': c, 'eng': l + col,
             'd': str(r.get(u'\u53d1\u5e03\u65f6\u95f4') or '')[:10],
             'cover': clean_cover(r.get(u'\u89c6\u9891\u94fe\u63a5/\u9996\u56fe\u94fe\u63a5')),
             'new': seen.get(k) == today,
         })
-    lo = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    today_d = datetime.date.today()
+    lo = (today_d - datetime.timedelta(days=days)).isoformat()
     total_all = len(uniq)
+    today_new = len([x for x in uniq if x['new']])
     uniq = [x for x in uniq if (x.get('d') or '')[:10] >= lo]   # 只留窗口内发布的
-    today_rows = [x for x in uniq if x['new']]
-    today_rows.sort(key=lambda x: -x['eng'])
-    if today_rows:
-        pool = today_rows[:max(topn, 200)]
-        label = u'\u4eca\u5929\u9996\u6b21\u51fa\u73b0'
-        if len(pool) < topn:
-            extra = [x for x in uniq if (not x['new']) and x['d'] >= lo]
-            extra.sort(key=lambda x: -x['eng'])
-            pool.extend(extra[:max(topn, 200) - len(pool)])
-            if pool[len(today_rows):]:
-                label = u'\u4eca\u5929\u9996\u6b21\u51fa\u73b0 + \u8fd1 %d \u5929\u4e92\u52a8\u9ad8' % days
-    else:
-        recent = [x for x in uniq if x['d'] >= lo]
-        pool = recent or uniq
-        pool.sort(key=lambda x: -x['eng'])
-        label = u'\u8fd1 %d \u5929 \u00b7 \u4e92\u52a8\u9ad8' % days
+
+    fresh_days = int(v.get('freshDays') or 7)      # 发布多少天内算「新鲜」
+    back_days = int(v.get('addedDays') or 3)       # 今日无新增时向前回溯几天入库
+
+    def _age(x):
+        try:
+            parts = [int(z) for z in (x.get('d') or '')[:10].split('-')]
+            return max(0, (today_d - datetime.date(*parts)).days)
+        except Exception:
+            return 999
+
+    for x in uniq:
+        x['age'] = _age(x)
+        x['fresh'] = x['age'] <= fresh_days
+
+    # 主榜 = 今天才入库的那一批；今天没有就退到近 back_days 天入库的。
+    # 不拿「近 N 天全表按累计赞藏」当主榜——那排出来的是早就爆过的历史稿。
+    def added_on(n):
+        day = (today_d - datetime.timedelta(days=n)).isoformat()
+        return [x for x in uniq if seen.get(x['k']) == day]
+
+    base, label = [], ''
+    for n in range(0, back_days + 1):
+        got = added_on(n)
+        if got:
+            base = got
+            label = (u'\u4eca\u5929\u65b0\u5165\u5e93' if n == 0
+                     else u'\u8fd1 %d \u5929\u65b0\u5165\u5e93' % (n + 1))
+            break
+    if not base:
+        # 表里没有新东西进来，就给「近 N 天新发布」的，并如实说明今日无新采集
+        base = [x for x in uniq if x['fresh']]
+        label = u'\u8fd1 %d \u5929\u65b0\u53d1\u5e03\uff08\u4eca\u65e5\u65e0\u65b0\u91c7\u96c6\uff09' % fresh_days
+
+    # 新鲜的先排、老的沉底；同段内按赞+藏
+    base.sort(key=lambda x: (0 if x['fresh'] else 1, -x['eng']))
+    pool = base[:max(topn, 200)]
+    label = label + u' \u00b7 \u5171 %d \u6761' % len(base)
     top = pool[:max(topn, 200)]
     for x in top:
         x['r'] = _vid_reason(x, v)
     return {'updatedAt': now_str(), 'video': {
-        'total': total_all, 'inWindow': len(uniq), 'todayNew': len(today_rows),
-        'label': label, 'days': days, 'shown': len(top),
+        'total': total_all, 'inWindow': len(uniq), 'todayNew': today_new,
+        'label': label, 'days': days, 'freshDays': fresh_days, 'shown': len(top),
         'pool': len(pool), 'items': top}}
 
 
@@ -5757,28 +6922,54 @@ def build_video2():
 
     # 只保留「近 days 天内发布」的内容；采集日期不算，老视频再被采到也不进来
     uniq = [x for x in uniq if (x.get('p') or '')[:10] >= lo and (x.get('p') or '').strip()]
-    today_rows = [x for x in uniq if x['d'] == today]
+    # 主榜只要「今天采集到的」这批；今天没有就退到近 N 天采集的。
+    # 不再把全表按赞+藏拼在后面——那等于用历史累计给选题排名。
+    back_days = int(v.get('addedDays') or 3)
+    fresh_days = int(v.get('freshDays') or 7)
+    vd = datetime.date.today()
+
+    def _vage(x):
+        try:
+            parts = [int(z) for z in (x.get('p') or '')[:10].split('-')]
+            return max(0, (vd - datetime.date(*parts)).days)
+        except Exception:
+            return 999
+
     for x in uniq:
-        x['today'] = (x['d'] == today)
-    # 今日新增永远排在最前，且不会被 200 条截掉——否则低互动的新视频会被挤到看不见
-    today_sorted = sorted(today_rows, key=lambda x: -x['eng'])
-    rest = [x for x in uniq if x['d'] != today]
-    rest.sort(key=lambda x: -x['eng'])
-    pool = today_sorted + rest
-    label = (v.get('labelRecent') or 'recent {d} days').replace('{d}', str(days))
-    if today_rows:
-        label = (v.get('labelToday') or 'today') + ' / ' + label
+        x['today'] = (x['d'] == vd.isoformat())
+        x['age'] = _vage(x)
+        x['fresh'] = x['age'] <= fresh_days
+
+    base, label = [], ''
+    for n in range(0, back_days + 1):
+        day = (vd - datetime.timedelta(days=n)).isoformat()
+        got = [x for x in uniq if x['d'] == day]
+        if got:
+            base = got
+            if n == 0:
+                label = v.get('labelToday') or u'\u4eca\u5929\u91c7\u96c6'
+            else:
+                label = u'\u8fd1 %d \u5929\u91c7\u96c6' % (n + 1)
+            break
+    if not base:
+        base = [x for x in uniq if x['fresh']]
+        label = u'\u8fd1 %d \u5929\u65b0\u53d1\u5e03\uff08\u4eca\u65e5\u65e0\u65b0\u91c7\u96c6\uff09' % fresh_days
+
+    base.sort(key=lambda x: (0 if x['fresh'] else 1, -x['eng']))
+    pool = base[:max(topn, 200)]
+    label = label + u' \u00b7 \u5171 %d \u6761' % len(base)
     top = pool[:max(topn, 200)]
+    today_new = len([x for x in uniq if x['today']])
     for n, x in enumerate(top, 1):
         tpl = v.get('reasonHigh') if x['eng'] >= 10000 else v.get('reasonMid')
         tpl = tpl or '{l}/{col}/{c}/{n}'
         x['r'] = (tpl.replace('{l}', str(x['l'])).replace('{col}', str(x['col']))
                      .replace('{c}', str(x['c'])).replace('{n}', str(n)))
         if x.get('kw'):
-            x['r'] = x['r'] + ' · ' + x['kw']
+            x['r'] = x['r'] + ' \u00b7 ' + x['kw']
     return {'updatedAt': now_str(), 'video2': {
-        'total': len(uniq), 'todayNew': len(today_rows), 'label': label,
-        'shown': len(top), 'pool': len(pool), 'items': top}}
+        'total': len(uniq), 'todayNew': today_new, 'label': label,
+        'freshDays': fresh_days, 'shown': len(top), 'pool': len(pool), 'items': top}}
 
 
 def build_gzh(avoid=None):
@@ -6393,7 +7584,7 @@ def build_article(req):
             prompt += '\n\n' + c['promoHint']
     if auto_topic:
         prompt += ('\n\n' + (c.get('autoTopicHead') or 'Pick the most valuable topic for this column today.'))
-    # 智研圆桌：先把真实项目截图（含上下文）摆给写稿模型，由它在相关小节打标记，
+    # 示例学术号：先把真实项目截图（含上下文）摆给写稿模型，由它在相关小节打标记，
     # 避免"按顺序硬塞"造成图文两张皮。
     fig_cands = []
     if not (req.get('images') or []):
@@ -6621,6 +7812,74 @@ def build_script(req):
                         ('link-only' if degraded else 'text')))}
 
 
+# ---------------- 今日热榜（last30days-cn） ----------------
+L30_DIR = os.path.join(os.path.dirname(BASE), 'last30days-cn')
+HOT_CACHE = os.path.join(BASE, 'data', 'hot.json')
+HOT_TTL = 600          # 10 分钟内重复打开直接读缓存
+
+
+def _l30_py():
+    for c in (PY_PW, sys.executable):
+        if c and os.path.isfile(c):
+            return c
+    return 'python'
+
+
+def hot_board(force=False, q='', limit=20):
+    """跑 last30days-cn 的 --hot，返回 6 个平台的热榜。
+
+    技能本身只用标准库、单次 1 秒左右；这里还加了一层 10 分钟缓存，
+    免得每次进页面都把 6 个榜单重新抓一遍。
+    """
+    if not q and not force and os.path.isfile(HOT_CACHE):
+        try:
+            with io.open(HOT_CACHE, encoding='utf-8') as f:
+                c = json.load(f)
+            if time.time() - float(c.get('_ts') or 0) < HOT_TTL and c.get('boards'):
+                c['cached'] = True
+                return c
+        except Exception:
+            pass
+
+    script = os.path.join(L30_DIR, 'scripts', 'last30days.py')
+    if not os.path.isfile(script):
+        return {'ok': False, 'error': '没找到热榜程序：%s' % script}
+
+    cmd = [_l30_py(), script, '--hot', '--hot-limit', str(int(limit)), '--emit', 'json']
+    if q:
+        cmd.append(q)
+    env = dict(os.environ)
+    env['PYTHONIOENCODING'] = 'utf-8'
+    env['PYTHONUTF8'] = '1'
+    try:
+        pr = subprocess.run(cmd, cwd=L30_DIR, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            timeout=180, env=env,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'error': '热榜抓取超时（180 秒）'}
+    out = (pr.stdout or b'').decode('utf-8', 'replace')
+    i = out.find('{')
+    if i < 0:
+        err = (pr.stderr or b'').decode('utf-8', 'replace')[-200:]
+        return {'ok': False, 'error': '热榜没输出：%s' % (err or out[-160:])}
+    try:
+        d = json.loads(out[i:])
+    except Exception as e:
+        return {'ok': False, 'error': '热榜返回解析失败：%s' % str(e)[:120]}
+
+    d['ok'] = True
+    d['cached'] = False
+    if not q:
+        try:
+            tmp = HOT_CACHE + '.tmp'
+            with io.open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(dict(d, _ts=time.time()), f, ensure_ascii=False)
+            os.replace(tmp, HOT_CACHE)
+        except Exception as e:
+            log('[HOT] 写缓存失败 %s' % str(e)[:100])
+    return d
+
+
 def build_dashboard():
     _dp = next((p for p in _DASH_CANDIDATES if os.path.isfile(p)), DASH_PATH)
     if not os.path.isfile(_dp):
@@ -6801,12 +8060,7 @@ def pub_call(method, sub, body=None, timeout=120):
             raw = r.read().decode('utf-8', 'replace')
             return (json.loads(raw) if raw.strip() else {}), None
     except Exception as e:
-        msg = '%s: %s' % (type(e).__name__, str(e)[:160])
-        if '404' in str(e):
-            msg += '（端口 %d 上有服务，但没有这个接口——可能是别的程序或版本不一致）' % PUB_PORT
-        elif 'Refused' in str(e) or 'timed out' in str(e).lower():
-            msg += '（发布引擎没有运行）'
-        return None, msg
+        return None, '%s: %s' % (type(e).__name__, str(e)[:160])
 
 
 class H(BaseHTTPRequestHandler):
@@ -6835,7 +8089,6 @@ class H(BaseHTTPRequestHandler):
         self._cors()
         self.end_headers()
 
-    # ---------- 看板数据：前端固定请求 /data/*.json ----------
     def _derive_accounts(self, dash):
         """从 index.json 反推账号与平台清单，省得用户还要手写 accounts.json。"""
         pf_order = ['wechat_mp', 'channels', 'xiaohongshu', 'douyin', 'zhihu']
@@ -6997,7 +8250,7 @@ class H(BaseHTTPRequestHandler):
             try:
                 _h = (urllib.parse.urlparse(u).hostname or '').lower()
                 if 'qpic.cn' in _h or _h.endswith('weixin.qq.com'):
-                    _ref = 'https://mp.weixin.qq.com/'   # mmbiz only accepts its own referer
+                    _ref = 'https://mp.weixin.qq.com/'   # mmbiz 只认自家 referer
                 elif 'xhscdn' in _h or 'xiaohongshu' in _h:
                     _ref = 'https://www.xiaohongshu.com/'
                 else:
@@ -7026,13 +8279,28 @@ class H(BaseHTTPRequestHandler):
                 return
             except Exception as e:
                 log('[WARN] img proxy: %s' % str(e)[:80])
-                # 404 + 空 body：前端靠 img.onerror 换成占位块，200 透明图会让空框留在页面上
+                # 404 instead of a 1x1 png: the cards rely on img.onerror to swap in a
+                # placeholder, and a transparent 200 kept the broken box on screen.
                 self.send_response(404)
                 self.send_header('Content-Type', 'image/png')
                 self.send_header('Cache-Control', 'no-store')
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
+        if path == '/api/hot':
+            qs = self.path.split('?', 1)[1] if '?' in self.path else ''
+            q = ''
+            force = False
+            for kv in qs.split('&'):
+                if kv.startswith('q='):
+                    q = urllib.parse.unquote(kv.split('=', 1)[1])
+                elif kv.startswith('force='):
+                    force = kv.split('=', 1)[1] in ('1', 'true', 'yes')
+            try:
+                return self._json(hot_board(force=force, q=q))
+            except Exception as e:
+                log('[ERR] hot %s: %s' % (type(e).__name__, str(e)[:300]))
+                return self._json({'ok': False, 'error': str(e)[:300]}, 502)
         if path == '/api/home/summary':
             return self._json(home_summary())
         if path == '/api/health':
@@ -7388,7 +8656,7 @@ class H(BaseHTTPRequestHandler):
 
                 a = load_ai()
                 if req.get('baseUrl') is not None:
-                    a['baseUrl'] = str(req.get('baseUrl')).strip()
+                    a['baseUrl'] = _norm_ai_base(str(req.get('baseUrl')).strip())
                 if req.get('apiKey') is not None and str(req.get('apiKey')).strip():
                     a['apiKey'] = str(req.get('apiKey')).strip()
                 if req.get('model') is not None:
@@ -7399,6 +8667,10 @@ class H(BaseHTTPRequestHandler):
                     a['maxTokens'] = int(req.get('maxTokens') or 0) or None
                 if req.get('size') is not None and str(req.get('size')).strip():
                     a['size'] = str(req.get('size')).strip()
+                if req.get('proxy') is not None:
+                    a['proxy'] = str(req.get('proxy')).strip()
+                if req.get('proxyHosts') is not None:
+                    a['proxyHosts'] = str(req.get('proxyHosts')).strip()
                 if isinstance(req.get('models'), dict):
                     for k in AI_SECTIONS:
                         if req['models'].get(k) is not None:
@@ -7419,10 +8691,12 @@ class H(BaseHTTPRequestHandler):
                 return self._json({'ok': False, 'error': 'bad body: ' + str(e)[:150]}, 400)
             a = load_ai()
             cfg = {
-                'baseUrl': (req.get('baseUrl') or a.get('baseUrl') or '').strip(),
+                'baseUrl': _norm_ai_base((req.get('baseUrl') or a.get('baseUrl') or '').strip()),
                 'apiKey': (str(req.get('apiKey')).strip() if req.get('apiKey') else (a.get('apiKey') or '')),
                 'model': (req.get('model') or a.get('model') or '').strip(),
                 'size': (req.get('size') or a.get('size') or '1024x1024'),
+                'proxy': (str(req.get('proxy')).strip() if req.get('proxy') is not None
+                          else (a.get('proxy') or '')),
             }
             out = ai_detect(cfg)
             if not out.get('ok'):
@@ -7433,13 +8707,34 @@ class H(BaseHTTPRequestHandler):
                 a['apiKey'] = cfg['apiKey']
             if cfg.get('model'):
                 a['model'] = cfg['model']
+            if req.get('proxy') is not None:
+                a['proxy'] = cfg.get('proxy') or ''
             a['models'] = out['models']
             a['caps'] = out['caps']
             a['lastCheck'] = out['checkedAt']
-            if not a.get('enabled') and any(out['caps'].values()):
+            # 开关以用户手动设置为准：用户开着就别在自检后偷偷关掉
+            if req.get('enabled') is not None:
+                a['enabled'] = bool(req.get('enabled'))
+            elif not a.get('enabled') and any(out['caps'].values()):
                 a['enabled'] = True
             save_ai(a)
             log('[AI] 自检 %s -> %s' % (cfg['baseUrl'][:40], out['caps']))
+            # 自检通过：把这次填的模型登记进「内置接口」模型列表（下拉里能直接选）
+            added = []
+            try:
+                if out['caps'].get('text'):
+                    pl = [x for x in re.split(r'[,，、;；\s]+', str(cfg.get('model') or '')) if x]
+                    ids = []
+                    for m in pl + [out['models'].get('text') or '']:
+                        if m and m not in ids and guess_kind(m) == 'text':
+                            ids.append(m)
+                    if ids:
+                        added = register_builtin_extra(cfg['baseUrl'], cfg.get('apiKey') or a.get('apiKey') or '',
+                                                       ids, proxy=cfg.get('proxy') or '')
+                        log('[AI] 登记到内置列表：%s' % ','.join(added))
+            except Exception as e:
+                log('[AI] 登记内置列表失败：%s' % str(e)[:120])
+            out['registered'] = added
             out['ai'] = ai_public()
             return self._json(out)
 
@@ -7500,6 +8795,14 @@ class H(BaseHTTPRequestHandler):
                         a['html'] = h2
             except Exception as e:
                 log('[WARN] 发布包图片解析失败：%s' % str(e)[:120])
+            # 2026-12-15：大牛论文写作 HTML 的配图是 base64 内嵌（data:image/...），
+            # prep_files 不认，统一落成本地文件再标 data-local，草稿正文图才不会丢
+            try:
+                _nd = _extract_data_imgs(arts)
+                if _nd:
+                    log('[PUB] 内嵌图落盘 %d 张' % _nd)
+            except Exception as e:
+                log('[WARN] 内嵌图落盘失败：%s' % str(e)[:120])
             acc = req.get('accountId') or ''
             if not acc:
                 try:
@@ -7518,8 +8821,14 @@ class H(BaseHTTPRequestHandler):
                     acc = ''
             if not acc:
                 return self._json({'ok': False, 'error': '没有可用的公众号账号'}, 400)
-            return self._json(pub_wechat_multi(acc, arts, base_dir=base_dir,
-                                               preview=bool(req.get('preview'))))
+            _r = pub_wechat_multi(acc, arts, base_dir=base_dir,
+                                  preview=bool(req.get('preview')),
+                                  nickname=req.get('nickname') or '')
+            if not req.get('preview'):
+                # 记一笔，首页卡片就能显示「09:13 已同步」；失败也记，方便回看原因
+                _pub_mark('wechat_multi', _r.get('ok'), len(arts),
+                          _r.get('error') or ('appmsgid=%s' % _r.get('appmsgid') if _r.get('appmsgid') else ''))
+            return self._json(_r)
 
         if path == '/api/pub/upload':
             return self._pub_upload()
@@ -7530,7 +8839,22 @@ class H(BaseHTTPRequestHandler):
                 req = json.loads(raw or '{}')
             except Exception as e:
                 return self._json({'error': 'bad body: ' + str(e)[:200]}, 400)
-            return self._pub('POST', path[len('/api/pub'):], req)
+            sub = path[len('/api/pub'):]
+            # 老记录或其它调用方也可能塞超长标题；推之前统一收口到 64 字，
+            # 否则公众号草稿接口会以 ret=64702 整单拒收
+            if sub.startswith('/publish'):
+                _c = req.get('content')
+                if isinstance(_c, dict) and (_c.get('type') or 'article') == 'article':
+                    _c['title'] = _mp_fit_title(_c.get('title'))
+                # 公众号文章 / 小红书图文改走外部浏览器；其余（视频号、抖音、批量）仍交给引擎
+                try:
+                    _ext = pub_ext_dispatch(req)
+                except Exception as e:
+                    log('[EXT] 派发失败：%s' % str(e)[:160])
+                    _ext = None
+                if _ext is not None:
+                    return self._json(_ext, 200 if _ext.get('ok') else 500)
+            return self._pub('POST', sub, req)
         if path not in ('/api/create', '/api/script', '/api/cards', '/api/cards/reuse', '/api/gzh/refresh',
                         '/api/cover', '/api/cover/ai'):
             return self._json({'error': 'not found'}, 404)
@@ -7645,15 +8969,19 @@ def env_report():
 
 
 def _port_busy(port):
-    """True when something already listens on the port."""
-    if os.name != 'nt':
-        return False
-    sk = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sk.settimeout(0.5)
+    """True when something already listens on the port.
+
+    HTTPServer sets allow_reuse_address=1, and on Windows SO_REUSEADDR lets a second
+    process bind the SAME port -- two builds then split incoming requests, so half the
+    calls hit stale code (this is what made /api/cover fail intermittently with rc=5
+    while the identical command worked from a fresh instance). Probe before binding.
+    """
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(0.5)
     try:
-        return sk.connect_ex(('127.0.0.1', port)) == 0
+        return s.connect_ex(('127.0.0.1', port)) == 0
     finally:
-        sk.close()
+        s.close()
 
 
 def main():
