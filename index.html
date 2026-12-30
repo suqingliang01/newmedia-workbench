@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>新媒体创作总控台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234FA6F7'/%3E%3Cpath d='M8 9h16v11H13l-5 4z' fill='%23ffffff'/%3E%3Cpath d='M12 13h9M12 16.5h6' stroke='%234FA6F7' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
 <!-- 本工作台通过 WorkBuddy「资料库」skill 搭建、存储和部署 -->
 <style>
 :root{
@@ -1910,6 +1911,7 @@ tbody tr:hover td{background:#F5F9FF !important}
               </div>
               <button class="btn btn-ghost btn-sm" id="favBackBtn">返回选题灵感</button>
             </div>
+            <div class="sortbar" id="sortFav" style="margin:0 0 12px"></div>
             <div id="favList" style="font-size:13px;color:var(--sub)">加载中…</div>
           </div>
         </div>
@@ -2191,7 +2193,7 @@ tbody tr:hover td{background:#F5F9FF !important}
       </div>
     </section>
 
-    <!-- 内容发布：多平台多账号批量发布（对接本机发布引擎 发布引擎） -->
+    <!-- 内容发布：多平台多账号批量发布（对接本机发布引擎） -->
     <section class="secwrap" data-sec="publish" id="secPublish" style="display:none">
       <style>
       #secPublish .pg{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start;
@@ -2257,7 +2259,7 @@ tbody tr:hover td{background:#F5F9FF !important}
             <button class="btn btn-ghost btn-sm" data-pa="channels">+ 视频号</button>
             <button class="btn btn-ghost btn-sm" data-pa="wechat_mp">+ 公众号</button>
           </div>
-          <div id="pubAccounts"><div class="pempty">还没有账号</div></div>
+          <div id="pubAccounts"><div class="pempty">正在读取账号…</div></div>
           <div class="ptip">点平台按钮会弹出 Chrome，用手机扫码登录一次即可；同一平台可以加多个号，各号环境互相独立。</div>
         </div>
 
@@ -2633,7 +2635,7 @@ tbody tr:hover td{background:#F5F9FF !important}
 
       <div class="card" style="margin-top:12px">
         <div class="ai-t">内置接口（文本）</div>
-        <div class="ai-sub">没接外部模型时就用它，换模型不用填地址和 Key</div>
+        <div class="ai-sub">模型列表里选好点按钮就切换，不用再填地址和 Key（Gemini 也在这个列表里）</div>
         <div class="ai-grid">
           <div class="form-row"><label>模型</label><select id="aiBuiltinSel"></select></div>
           <div class="form-row"><label>温度</label><input id="aiBuiltinTemp" type="number" step="0.05" min="0" max="2" placeholder="0.85" /></div>
@@ -2651,10 +2653,11 @@ tbody tr:hover td{background:#F5F9FF !important}
         <div class="ai-grid">
           <div class="form-row"><label>接口地址</label><input id="aiBase" type="text" placeholder="https://api.deepseek.com/v1" /></div>
           <div class="form-row"><label>API Key</label><input id="aiKey" type="password" placeholder="sk-..." /></div>
-          <div class="form-row"><label>模型名（可留空）</label><input id="aiModel" type="text" placeholder="留空自动选；也可指定 deepseek-chat" /></div>
+          <div class="form-row"><label>模型名（可留空，多个用逗号隔开）</label><input id="aiModel" type="text" placeholder="例如 gemini-3.8-flash, gemini-3.5-flash-lite；留空自动选" /></div>
           <div class="form-row"><label>温度</label><input id="aiTemp" type="number" step="0.05" min="0" max="2" placeholder="不填用 0.85" /></div>
           <div class="form-row"><label>最大输出 token</label><input id="aiMaxTok" type="number" min="0" placeholder="不填用默认" /></div>
           <div class="form-row"><label>生图尺寸</label><input id="aiSize" type="text" placeholder="1024x1024" /></div>
+          <div class="form-row"><label>本地代理（可选，不走全局时填这个）</label><input id="aiProxy" type="text" placeholder="例如 http://127.0.0.1:33210；只对 Google 等境外接口生效" /></div>
         </div>
         <div class="ai-actions">
           <button class="btn btn-blue" id="aiDetectBtn">自检并保存</button>
@@ -3054,11 +3057,19 @@ function tagChipBar(groups, cur, key){
     var c = g.count || (g.items||[]).length;
     h += '<button class="tagpick'+(cur===g.tag?' on':'')+'" data-tagkey="'+key+'" data-tag="'+esc(g.tag)+'">'+esc(g.tag)+' '+c+'</button>';
   });
-  return h + '</div>';
+  h += '</div>';
+  /* 排序条挂在这一行右侧：跟「全部 / 今日新增」这些筛选是同一类操作，
+     放一起不用多占一行，也不会把上面那行数据来源的长文本挤成三行。
+     只有带互动数据的列表（小绿书 / 视频选题 / 视频话题）才会传 key。 */
+  if(key === 'tagXhs' || key === 'tagVideo' || key === 'tagVideo2'){
+    h = '<div class="tagrow">' + h
+      + '<div class="sortbar">' + sortBarHtml(key === 'tagXhs' ? 'xhs' : (key === 'tagVideo' ? 'video' : 'video2')) + '</div></div>';
+  }
+  return h;
 }
 function bindTagChips(el, renderFn){
   if(!el) return;
-  el.querySelectorAll('.tagpick').forEach(function(b){
+  el.querySelectorAll('.tagpick[data-tagkey]').forEach(function(b){
     b.addEventListener('click', function(){
       var k = b.getAttribute('data-tagkey'), v = b.getAttribute('data-tag');
       state[k] = v;
@@ -3066,6 +3077,89 @@ function bindTagChips(el, renderFn){
     });
   });
 }
+/* ============ 选题列表排序：默认 / 发布时间 / 点赞量 / 评论量 / 收藏量 ============
+   2026-12-14 用户要求选题灵感每个列表页都能按这四项排。
+   约定：
+   · 只改「同一组内」的顺序，不动分组本身 —— 分组是关键词/栏目维度（视频选题有 6 个 tag），
+     跨组重排会把同类标题打散，反而更难挑；
+   · 「默认」＝不排序，仍是后端原来的「近 7 天发布优先、同段按赞+藏」；
+   · 选择存 localStorage，换页/刷新后还在；
+   · 公众号选题没有互动数据（候选只有标题/来源/为什么选它），那边不放排序条。 */
+var SORT_LS = 'wb_nmc_sort';
+var SORT_OPTS = [{k:'',t:'默认'},{k:'pub',t:'发布时间'},{k:'like',t:'点赞量'},
+                 {k:'cmt',t:'评论量'},{k:'col',t:'收藏量'}];
+var SORT_STATE = (function(){
+  try{ var o = JSON.parse(localStorage.getItem(SORT_LS) || '{}');
+       return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; }
+  catch(e){ return {}; }
+})();
+function sortGet(k){ return SORT_STATE[k] || ''; }
+function sortSave(k, v){ SORT_STATE[k] = v || ''; try{ localStorage.setItem(SORT_LS, JSON.stringify(SORT_STATE)); }catch(e){} }
+/* 兼容 "13,782" / "1.2万" / "3.4w" 这类写法，取纯数字 */
+function numOf(v){
+  if(typeof v === 'number') return isFinite(v) ? v : 0;
+  var s = String(v == null ? '' : v).trim(), mul = 1;
+  if(/万$/.test(s)){ mul = 10000; s = s.slice(0, -1); }
+  else if(/[kK]$/.test(s)){ mul = 1000; s = s.slice(0, -1); }
+  else if(/[wW]$/.test(s)){ mul = 10000; s = s.slice(0, -1); }
+  var n = parseFloat(s.replace(/[^0-9.]/g, ''));
+  return isFinite(n) ? n * mul : 0;
+}
+/* 发布时间：小红书/视频选题是 d，抖音是 p（采集日期 d 与发布时间 p 分开存，优先 p） */
+function pubMs(t){
+  t = t || {};
+  var s = String(t.p || t.d || t.date || '');
+  var m = /(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(s);
+  if(m) return new Date(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0)).getTime();
+  m = /(\d{1,2})[-\/.](\d{1,2})/.exec(s);
+  if(m) return new Date(new Date().getFullYear(), +m[1]-1, +m[2]).getTime();
+  if(t.age != null && t.age !== '') return Date.now() - numOf(t.age) * 86400000;
+  return 0;
+}
+function sortMetric(t, mode){
+  if(mode === 'like') return numOf(t && t.l);
+  if(mode === 'cmt')  return numOf(t && t.c);
+  if(mode === 'col')  return numOf(t && t.col);
+  return pubMs(t);
+}
+/* list 任意数组；pick(o) 取出真正参与排序的那条（收藏页是 {记录, 原文} 配对） */
+function sortList(list, mode, pick){
+  list = list || [];
+  if(!mode || list.length < 2) return list;
+  pick = pick || function(o){ return o; };
+  return list.map(function(o, i){ return {o:o, i:i, k:sortMetric(pick(o), mode)}; })
+             .sort(function(a, b){ return (b.k - a.k) || (a.i - b.i); })
+             .map(function(x){ return x.o; });
+}
+function sortBarHtml(k){
+  var cur = sortGet(k), h = '<span class="sortlab">排序</span>';
+  SORT_OPTS.forEach(function(o){
+    h += '<button type="button" class="tagpick' + (cur === o.k ? ' on' : '')
+       + '" data-sortkey="' + k + '" data-sort="' + o.k + '">' + o.t + '</button>';
+  });
+  return h;
+}
+function mountSortBars(){
+  /* 选题灵感三个列表的排序条由 tagChipBar 直接拼在筛选行里，会随列表重绘；
+     只有「我的收藏」有独立占位（#sortFav），这里补一次即可。 */
+  ['fav'].forEach(function(k){
+    var host = document.getElementById('sort' + k.charAt(0).toUpperCase() + k.slice(1));
+    if(host){ var h = sortBarHtml(k); if(host.innerHTML !== h) host.innerHTML = h; }
+  });
+}
+(function bindSort(){
+  document.addEventListener('click', function(ev){
+    var b = (ev.target && ev.target.closest) ? ev.target.closest('[data-sortkey]') : null;
+    if(!b) return;
+    var k = b.getAttribute('data-sortkey') || '', v = b.getAttribute('data-sort') || '';
+    sortSave(k, v);
+    mountSortBars();
+    if(k === 'fav') renderFav();
+    else if(k === 'xhs') renderXhs();
+    else if(k === 'video') renderVideo();
+    else if(k === 'video2') renderVideo2();
+  });
+})();
 /* ============ 选题收藏 ============ */
 var FAV_KEY='wb_nmc_favs';
 var BRK_KEY='wb_nmc_brk_done';
@@ -3143,7 +3237,18 @@ function favTitle(t){ return String((t&&(t.t||t.title))||''); }
 function favUrl(t){ return String((t&&(t.url||t.srcUrl))||''); }
 function resolveFavRaw(x){
   x=x||{};
-  if(x.raw && (x.raw.c!==undefined || x.raw.l!==undefined || x.raw.col!==undefined || x.raw.st!==undefined)) return x.raw;
+  if(x.raw && (x.raw.c!==undefined || x.raw.l!==undefined || x.raw.col!==undefined || x.raw.st!==undefined)){
+    /* 2026-12-14：视频表那列叫「博主名称」，取数时误写成「博主昵称」，
+       所以修好之前收藏下来的视频题 raw.b 是空串。这里按标题回当前列表补一次，
+       旧收藏也不会永远显示「—」。 */
+    if(!String(x.raw.b||'').trim() && x.type!=='gzh'){
+      var _l=favSourceList(x.type), _t=favTitle(x.raw);
+      for(var _i=0;_i<_l.length;_i++){
+        if(favTitle(_l[_i])===_t && String(_l[_i].b||'').trim()){ x.raw.b=_l[_i].b; break; }
+      }
+    }
+    return x.raw;
+  }
   var title=String(x.title||''), url=String(x.url||''), list=favSourceList(x.type), hit=null;
   for(var i=0;i<list.length;i++){ var t=list[i]; if(favTitle(t)===title && (!url || favUrl(t)===url)){ hit=t; break; } }
   if(!hit){ for(var j=0;j<list.length;j++){ if(favTitle(list[j])===title){ hit=list[j]; break; } } }
@@ -3216,6 +3321,8 @@ function renderFav(){
     if(cur!=='all' && cur!==type) return;
     var rows=all.filter(function(x){ return x.type===type; });
     if(!rows.length) return;
+    var _fmode=sortGet('fav');
+    if(_fmode) rows=sortList(rows, _fmode, function(x){ return resolveFavRaw(x); });
     h+='<div class="fav-group"><h3>'+FAV_TYPES[type]+' · '+rows.length+' 条</h3>';
     rows.forEach(function(x,i){ h+=favCardHtml(type, resolveFavRaw(x), i, x.key); });
     h+='</div>';
@@ -3405,7 +3512,7 @@ function renderXhs(){
     var _name = g.tag || g.label || '';
     var _cnt = (g.items||[]).length;
     html += '<div class="grp-title">'+(g.date?esc(g.date)+' · ':'')+esc(_name)+'（'+_cnt+' 条）</div>';
-    (g.items||[]).forEach(function(t,i){
+    sortList(g.items||[], sortGet('xhs')).forEach(function(t,i){
       var _cov = t.cover ? ('/api/img?u=' + encodeURIComponent(t.cover)) : '';
       html += '<div class="topic-card">'
         + '<div class="row1"><div class="idx '+(i===0?"top1":"")+'">'+(i+1)+'</div>'
@@ -3492,7 +3599,7 @@ function renderVideo(){
     _vg.forEach(function(g){
       if(g.tag) html += '<div style="margin:14px 0 6px;font-size:12px;font-weight:600;color:#2f6fb5">'
         + esc(g.tag) + ' · ' + (g.items||[]).length + ' 条</div>';
-      (g.items||[]).forEach(function(t){ _vidx++; _vdraw(t, _vidx-1); });
+      (sortList(g.items||[], sortGet('video'))).forEach(function(t){ _vidx++; _vdraw(t, _vidx-1); });
     });
   }
   el.innerHTML=html;
@@ -3554,7 +3661,7 @@ function renderVideo2(){
     _v2g.forEach(function(g){
       if(g.tag) html += '<div style="margin:14px 0 6px;font-size:12px;font-weight:600;color:#2f6fb5">'
         + esc(g.tag) + ' · ' + (g.items||[]).length + ' 条</div>';
-      (g.items||[]).forEach(function(t){ _v2idx++; _v2draw(t, _v2idx-1); });
+      (sortList(g.items||[], sortGet('video2'))).forEach(function(t){ _v2idx++; _v2draw(t, _v2idx-1); });
     });
   }
   el.innerHTML=html;
@@ -4828,6 +4935,7 @@ function switchSection(name){
 (function(){
   var SECS = ['text', 'image', 'video'];
   var LABEL = {text: '生文', image: '生图', video: '生视频'};
+  var last = null;
   function G(id){ return document.getElementById(id); }
   function msg(t, tone){
     var el = G('aiMsg'); if(!el) return;
@@ -4841,10 +4949,12 @@ function switchSection(name){
     }).join('');
   }
   function render(d){
+    last = d || null;
     var cur = (d && d.current) || {};
+    var curCfg = (d && d.config) || {};
     if(G('aiCaps')) G('aiCaps').innerHTML = capsRow(d && d.config && d.config.caps);
     var rows = [
-      ['文本来源', cur.source === 'custom' ? '外部接口' : '内置接口（本机）'],
+      ['文本来源', cur.source === 'custom' ? '外部接口' : '内置接口'],
       ['文本模型', cur.model || '—'],
       ['接口地址', cur.url || '—'],
       ['密钥', cur.apiKey || '（无）'],
@@ -4858,7 +4968,7 @@ function switchSection(name){
       var models = (d && d.builtin && d.builtin.models) || [];
       models.forEach(function(m){
         var o = document.createElement('option');
-        o.value = m.id; o.textContent = m.id + (m.vision ? '（可读图）' : '');
+        o.value = m.id; o.textContent = m.id + (m.vendor && m.vendor !== 'Custom' ? ' · ' + m.vendor : '') + (m.vision ? '（可读图）' : '');
         if(m.id === d.builtin.modelId) o.selected = true;
         sel.appendChild(o);
       });
@@ -4876,6 +4986,7 @@ function switchSection(name){
     if(G('aiTemp')) G('aiTemp').value = (c.temperature == null) ? '' : c.temperature;
     if(G('aiMaxTok')) G('aiMaxTok').value = c.maxTokens || '';
     if(G('aiSize')) G('aiSize').value = c.size || '';
+    if(G('aiProxy')) G('aiProxy').value = c.proxy || '';
 
     // 刷新后也把"上次探测到的能力"列出来，不用重新自检才知道
     var res = G('aiRes');
@@ -4904,6 +5015,7 @@ function switchSection(name){
     if(G('aiTemp').value !== '') b.temperature = Number(G('aiTemp').value);
     if(G('aiMaxTok').value !== '') b.maxTokens = Number(G('aiMaxTok').value);
     if(G('aiSize').value) b.size = G('aiSize').value.trim();
+    if(G('aiProxy')) b.proxy = (G('aiProxy').value || '').trim();
     return b;
   }
 
@@ -5058,7 +5170,7 @@ var MP_COLS = {
 };
 /* ---------- 皮肤切换 ---------- */
 var SKINS=[
-  {id:"apple",  name:"浅苹果", c:"#2B62D9"},
+  {id:"apple",  name:"晴日暖阳", c:"#FF6A3D"},
   {id:"ocean",  name:"海洋蓝", c:"#2f6fb5"},
   {id:"jade",   name:"墨玉青", c:"#1f7a6f"},
   {id:"sunset", name:"暖砂橙", c:"#b5652a"},
@@ -5068,7 +5180,7 @@ var SKINS=[
 function renderSkinPicker(){
   var box=document.getElementById("skinPicker");
   if(!box) return;
-  var cur=document.body.getAttribute("data-skin")||"ocean";
+  var cur=document.body.getAttribute("data-skin")||"apple";
   box.innerHTML = SKINS.map(function(k){
     return '<span class="skin-dot'+(k.id===cur?" on":"")+'" data-skin-id="'+k.id+'" title="'+k.name+'" style="background:'+k.c+'"></span>';
   }).join("");
@@ -5494,12 +5606,13 @@ function bindEvents(){
 document.addEventListener("DOMContentLoaded", function(){
   try{
     var _sk = localStorage.getItem("wb_nmc_skin");
-    if(_sk) document.body.setAttribute("data-skin", _sk);
+    document.body.setAttribute("data-skin", _sk || "apple");
   }catch(e){}
   if(!state.hist) seedData();
   updateFavCount();
   renderCols();
   bindEvents();
+  mountSortBars();
   refreshAll();
   /* 支持带锚点直达某个模块，例如 ...#dash 直接打开数据看板 */
   var _hash = (location.hash || "").replace("#", "");
@@ -8619,13 +8732,21 @@ document.addEventListener('DOMContentLoaded', boot);
       + paths + '</svg>';
   }
 
+  /* 卡片副标题：篇数 · 生成时间 [· 已同步]。
+     2026-12-14：原来只写「生成时间」，用户分不清「生成过」和「同步进草稿箱了没有」，
+     看到旧标题就以为没同步。后端现在会把当天最后一次成功同步的时刻带上来。 */
+  function pkgMetaText(p){
+    var s = (p.total || 0) + ' 篇 · '
+      + (p.builtAt ? p.builtAt.slice(6) + ' 生成' : (p.isToday ? '今日' : (p.date || '').slice(5)));
+    if(p.syncedAt) s += ' · ' + p.syncedAt + ' 已同步';
+    return s;
+  }
   function kpis(d){ return ""; }
   function pkg(d){
     var p = d.pkg || {};
     if(p.error) return '<div class="hp-empty">发布包读取失败</div>';
     if(!p.date) return '<div class="hp-empty">还没有生成过发布包</div>';
-    var meta = (p.total || 0) + ' 篇 · '
-      + (p.builtAt ? p.builtAt.slice(6) + ' 生成' : (p.isToday ? '今日' : p.date.slice(5)));
+    var meta = pkgMetaText(p);
     var html = (p.groups || []).map(function(grp){
       var arts = (grp.items || []).map(function(it, i){
         return '<div class="hp-art"><i>' + (i+1) + '</i><div>' + esc(it.title)
@@ -8735,7 +8856,11 @@ document.addEventListener('DOMContentLoaded', boot);
 
   function area(vals, w, h, color, fill){
     if(!vals || vals.length < 2) return '';
-    w = w || 300; h = h || 120; color = color || '#2f6fb5';
+    w = w || 300; h = h || 120;
+    if(!color){
+      try{ color = getComputedStyle(document.body).getPropertyValue('--blue').trim(); }catch(e){ color = ''; }
+      color = color || '#2f6fb5';
+    }
     var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
     // 波动很小时不要放大成锯齿：给一个最小显示跨度（约 0.6% 量级）
     var span = Math.max(mx - mn, Math.max(1, mx * 0.006));
@@ -8859,8 +8984,7 @@ document.addEventListener('DOMContentLoaded', boot);
     var p = d.pkg || {};
     if(g('vPkgA')) g('vPkgA').innerHTML = pkgGroup(d, 0);
     if(g('vPkgB')) g('vPkgB').innerHTML = pkgGroup(d, 1);
-    if(g('hpPkgMeta')) g('hpPkgMeta').textContent = (p.total || 0) + ' 篇 · '
-      + (p.builtAt ? p.builtAt.slice(6) + ' 生成' : (p.date || '').slice(5));
+    if(g('hpPkgMeta')) g('hpPkgMeta').textContent = pkgMetaText(p);
     if(g('hpPkgOpen')){
       g('hpPkgOpen').style.display = p.url ? 'inline' : 'none';
       g('hpPkgOpen').href = p.url || '#';
@@ -9923,6 +10047,462 @@ body[data-skin="night"] #secHot .hot-bd{background:#1A1E25 !important;border-col
   #secHome .v-row1{grid-template-columns:minmax(0,1.06fr) minmax(0,1fr) !important}
 }
 
+/* ㉙ 2026-12-12 用户反馈：内容一多，「今日发布包 / 数据洞察」会溢出画到下面的平台卡上。
+   要求两卡内部可以上下滑动，但绝不能遮挡别的板块。做法：
+   ① 发布包原来 flex:0 0 auto（只撑不缩），改成可收缩；两个 min-height 都必须是 0 ——
+      曾写成 120px / 140px，两卡地板一加（272px）就超过短窗口的可用高度，
+      卡片根本缩不下去，照样溢出压到平台卡上。
+   ③ 溢出留在 .v-pkg-cols / .v-ins-list 内部滚动（overflow-y:auto + min-height:0 缺一不可）；
+   ④ .v-col-a 再加 overflow:hidden 兜底，任何窗口高度都不会越过行底压到平台卡。 */
+@media (min-width:901px){
+  #secHome .v-col-a{overflow:hidden !important}
+  #secHome .v-col-a>.v-pkg{flex:0 1 auto !important;min-height:0 !important;overflow:hidden !important}
+  #secHome .v-col-a>.v-ins{flex:1 1 auto !important;min-height:0 !important;overflow:hidden !important}
+  /* 注意：这里不能写 scrollbar-width —— Chrome 一旦设了标准属性就忽略 ::-webkit-scrollbar，
+     会退化成「不滚动就看不见」的悬浮条，用户会以为文字被切断是 bug。只留 webkit 规则，
+     保证恒有一条 6px 细滚动条，作为「下面还有内容」的可见提示。 */
+  #secHome .v-pkg-cols,
+  #secHome .v-ins-list{
+    overflow-y:auto !important;overflow-x:hidden !important;
+    overscroll-behavior:contain;
+  }
+  #secHome .v-pkg-cols{padding-right:2px !important}
+  #secHome .v-ins-list{padding-right:2px !important}
+  /* 关键：条目本身不许被压扁。子项默认可收缩，容器一变矮就把每条挤矮（文字互相压），
+     根本不会触发滚动。钉成 flex:0 0 auto，内容超了才会真的溢出 -> 滚动条。 */
+  #secHome .v-ins-list>*{flex:0 0 auto !important}
+  #secHome .v-pkg-cols .v-pi{flex:0 0 auto !important}
+  #secHome .v-pkg-cols .v-pkg-col{align-content:start !important}
+  #secHome .v-pkg-cols::-webkit-scrollbar,
+  #secHome .v-ins-list::-webkit-scrollbar{width:6px;height:6px}
+  #secHome .v-pkg-cols::-webkit-scrollbar-thumb,
+  #secHome .v-ins-list::-webkit-scrollbar-thumb{background:#bcc9d8;border-radius:3px}
+  #secHome .v-pkg-cols::-webkit-scrollbar-thumb:hover,
+  #secHome .v-ins-list::-webkit-scrollbar-thumb:hover{background:#9aa9bb}
+  #secHome .v-pkg-cols::-webkit-scrollbar-track,
+  #secHome .v-ins-list::-webkit-scrollbar-track{background:#f2f5f9;border-radius:3px}
+  #secHome .v-ins-list::-webkit-scrollbar-track{background:#e9eff7}
+}
+
+/* ㉚ 2026-12-14 选题灵感：列表排序条（默认 / 发布时间 / 点赞量 / 评论量 / 收藏量）。
+   胶囊直接复用列表里已有的 .tagpick，只把字号和内边距收一点，
+   免得顶部这一行比正文还抢眼；夜间皮肤单独兜一下底色（.tagpick 原样式是 #fff）。 */
+.tagrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
+.tagrow .tagbar{margin:0;flex:1 1 auto}
+.tagrow .sortbar{margin-left:auto}
+.sortbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+.sortbar .sortlab{font-size:12px;color:var(--sub);margin-right:2px;white-space:nowrap}
+.sortbar .tagpick{font-size:12px;padding:4px 10px;border-radius:14px;line-height:1.5;white-space:nowrap}
+.sortbar .tagpick:hover{border-color:#2f6fb5;color:#245A94}
+.sortbar .tagpick.on{background:#2f6fb5;border-color:#2f6fb5;color:#fff;font-weight:600}
+.sortbar .tagpick.on:hover{color:#fff}
+body[data-skin="night"] .sortbar .tagpick{background:#232A33;border-color:#3A424E;color:#C7D0DB}
+body[data-skin="night"] .sortbar .tagpick.on{background:#2f6fb5;border-color:#2f6fb5;color:#fff}
+
+</style>
+
+<style id="ui-sunny">
+/* ==========================================================================
+   ui-sunny · 晴日暖阳（2026-12-25）
+   参考小红书笔记「成功！手搓了一个教师工作台」的界面配色：
+   天空蓝渐变侧栏 + 橙红胶囊选中项、奶油暖底柔光、白色大圆角卡片、
+   粉彩瓦片（粉/浅蓝/奶黄/浅绿/淡紫）、橙红渐变主按钮、深靛蓝文字。
+   只作用于默认皮肤 body[data-skin="apple"]；夜间皮肤与其他皮肤保持原样。
+   ========================================================================== */
+body[data-skin="apple"]{
+  color-scheme: light;
+  --bg:#FFF6E8;
+  --card:#FFFFFF;
+  --soft:#FFFBF4;
+  --soft2:#FFF2E3;
+  --line:#F2E5D3;
+  --line-strong:#EAD9C0;
+  --ink:#2B3445;
+  --sub:#7A8494;
+  --faint:#98A1AE;
+  /* 主色：加深过的橙红，白底文字对比度 ≥ 4.8，浅底（蓝/粉/黄）上用也清楚 */
+  --blue:#CC4217;
+  --blue-d:#A9350F;
+  --blue-l:#FFF0E6;
+  --blue-tint:#FFE2D0;
+  --red:#C7323F;  --red-l:#FFE9EB;
+  --amber:#A9701A; --amber-l:#FFF3D6;
+  --c-line:#F2E5D3; --c-line-strong:#EAD9C0;
+  --c-surface:#FFFFFF; --c-canvas:#FFF7EC; --c-subtle:#FFFBF4;
+  --c-ink:#2B3445; --c-ink-2:#4E5968; --c-sub:#7A8494; --c-faint:#98A1AE;
+  --bg-2:#FFFBF4; --bg-grouped:#FFF7EC; --bg-cell:#FFFFFF; --bg-elevated:#FFFBF4;
+  --label:#2B3445; --label-2:#7A8494; --label-3:rgba(90,80,70,.32); --label-4:rgba(90,80,70,.16);
+  --placeholder:#A0A8B6; --separator:rgba(120,90,50,.12);
+  --fill:rgba(255,170,110,.18); --fill-2:rgba(255,170,110,.10);
+  --accent:#E2592F; --accent-fill:#FF7A4D; --accent-text:#CC4217;
+  --gray:#98A1AE;
+  --r-card:18px; --r-ctl:12px; --r-chip:999px;
+  --sh-card:0 2px 4px rgba(170,120,60,.05), 0 16px 34px -24px rgba(160,110,60,.5);
+  --sh-lift:0 12px 28px -18px rgba(180,110,50,.5);
+}
+
+/* ---------- 画布：奶油暖底 + 三团柔光 ---------- */
+body[data-skin="apple"]{
+  color:var(--ink) !important;
+  background-color:#FFF6E8 !important;
+  background-image:
+    radial-gradient(820px 460px at 88% -10%, rgba(255,203,126,.60), transparent 62%),
+    radial-gradient(640px 400px at 2% 104%, rgba(164,214,255,.45), transparent 64%),
+    radial-gradient(560px 320px at 46% 114%, rgba(255,178,156,.34), transparent 72%),
+    linear-gradient(180deg,#FFF9EF 0%,#FFEFDC 100%) !important;
+  background-attachment:fixed !important;
+  background-repeat:no-repeat !important;
+}
+
+/* ---------- 侧栏：天空蓝渐变 + 白色云光 ---------- */
+body[data-skin="apple"] .topbar .side{
+  background-color:#4FA6F7 !important;
+  background-image:
+    radial-gradient(150px 100px at 86% 8%, rgba(255,255,255,.32), transparent 72%),
+    radial-gradient(190px 120px at 2% 44%, rgba(255,255,255,.20), transparent 72%),
+    radial-gradient(170px 110px at 94% 86%, rgba(255,255,255,.28), transparent 72%),
+    linear-gradient(180deg,#1C6FCF 0%,#277FDD 46%,#3590E9 80%,#45A0F2 100%) !important;
+  border:0 !important;
+  border-right:0 !important;
+  border-radius:14px !important;
+  box-shadow:6px 0 30px -18px rgba(46,120,200,.55) !important;
+}
+@media (min-width:901px){
+  body[data-skin="apple"] .topbar .side{border-radius:0 22px 22px 0 !important}
+}
+body[data-skin="apple"] .topbar .side .sb-brand{border-bottom-color:rgba(255,255,255,.28) !important}
+body[data-skin="apple"] .topbar .side .sb-logo{
+  background:#FFFFFF !important;color:#2F8FE6 !important;border-radius:50% !important;
+  box-shadow:0 8px 16px -8px rgba(20,80,150,.55) !important;
+}
+body[data-skin="apple"] .topbar .side .sb-name{color:#FFFFFF !important}
+body[data-skin="apple"] .topbar .side .sb-name span{color:rgba(255,255,255,.80) !important}
+body[data-skin="apple"] .topbar .side #sbToggle{
+  background:rgba(255,255,255,.22) !important;border-color:rgba(255,255,255,.40) !important;color:#FFFFFF !important;
+}
+body[data-skin="apple"] .topbar .side #sbToggle:hover{background:rgba(255,255,255,.38) !important;color:#FFFFFF !important}
+body[data-skin="apple"] .topbar .side .nav-item{
+  color:rgba(255,255,255,.94) !important;font-weight:500 !important;
+}
+body[data-skin="apple"] .topbar .side .nav-item svg{color:rgba(255,255,255,.92) !important}
+body[data-skin="apple"] .topbar .side .nav-item:hover{
+  background:rgba(255,255,255,.20) !important;color:#FFFFFF !important;
+}
+body[data-skin="apple"] .topbar .side .nav-item:hover svg{color:#FFFFFF !important}
+body[data-skin="apple"] .topbar .side .nav-item.active{
+  background:linear-gradient(135deg,#FF8A5C 0%,#FF5A36 100%) !important;
+  color:#FFFFFF !important;font-weight:700 !important;
+  box-shadow:0 10px 20px -10px rgba(200,70,30,.65), inset 0 1px 0 rgba(255,255,255,.30) !important;
+}
+body[data-skin="apple"] .topbar .side .nav-item.active svg{color:#FFFFFF !important}
+body[data-skin="apple"] .topbar .side .sb-foot{
+  color:rgba(255,255,255,.94) !important;border-top-color:rgba(255,255,255,.30) !important;
+}
+body[data-skin="apple"] .topbar{background:rgba(255,249,240,.86) !important;border-bottom-color:#F2E5D3 !important}
+
+/* ---------- 卡片：白底大圆角 + 暖色软阴影 ---------- */
+body[data-skin="apple"] .card,
+body[data-skin="apple"] .v-card,
+body[data-skin="apple"] .topic-card,
+body[data-skin="apple"] #secHome .v-card{
+  background:#FFFFFF !important;
+  border:1px solid #F5E7D4 !important;
+  border-radius:18px !important;
+  box-shadow:0 2px 4px rgba(170,120,60,.05), 0 16px 34px -24px rgba(160,110,60,.5) !important;
+}
+body[data-skin="apple"] .card .card,
+body[data-skin="apple"] .card .panel{
+  background:#FFFBF4 !important;border-color:#F5E9D8 !important;box-shadow:none !important;
+}
+body[data-skin="apple"] .topic-card:hover{border-color:#FFD3B8 !important;box-shadow:var(--sh-lift) !important}
+body[data-skin="apple"] .topic-card .reason{background:#FFF9F0 !important;color:#4E5968 !important;border-left-color:#FF8A5C !important}
+body[data-skin="apple"] .topic-card .idx{background:#FFF1E4 !important;color:#C0561F !important}
+body[data-skin="apple"] .hint-row{background:#FFF9EF !important;border-color:#F3DFC4 !important;color:#8A7A66 !important}
+body[data-skin="apple"] .result-box .rb-text{background:#FFFBF4 !important;color:#3A4454 !important}
+
+/* ---------- 首页：洞察卡 / 平台卡粉彩瓦片 ---------- */
+body[data-skin="apple"] #secHome .v-card.v-ins{
+  background:linear-gradient(160deg,#FFFBF2 0%,#FFF2DF 100%) !important;
+  border-color:#F8E7CD !important;
+}
+body[data-skin="apple"] #secHome .v-it{color:#4E5968 !important}
+body[data-skin="apple"] #secHome .v-it i{background:#FFE8D2 !important;color:#B4521E !important}
+body[data-skin="apple"] #secHome .v-pi i{background:#FFF0E2 !important;color:#C26433 !important}
+body[data-skin="apple"] #secHome .v-pi .t{color:#3A4454 !important}
+body[data-skin="apple"] #secHome .v-sub{color:#98A1AE !important}
+body[data-skin="apple"] #secHome .v-pill{background:#FFFFFF !important;border-color:#F4E4CF !important;color:#7A8494 !important}
+body[data-skin="apple"] #secHome .v-pill b{color:#2B3445 !important}
+body[data-skin="apple"] #secHome .v-btn{background:#FFFFFF !important;border-color:#F4E4CF !important;color:#4E5968 !important}
+body[data-skin="apple"] #secHome .v-btn:hover{border-color:#FFB68F !important;color:#CC4217 !important}
+body[data-skin="apple"] #secHome .v-chip{background:#DFF5E4 !important;color:#1E7A45 !important}
+body[data-skin="apple"] #secHome .v-chip.dn{background:#FFE4E8 !important;color:#B7273E !important}
+body[data-skin="apple"] #secHome .v-axis,
+body[data-skin="apple"] #secHome .v-pl-cap,
+body[data-skin="apple"] #secHome .v-pl-axis{color:#A3ABB8 !important}
+body[data-skin="apple"] #secHome .v-pl{
+  border-radius:18px !important;border:1px solid #F5E7D4 !important;
+  box-shadow:0 12px 26px -22px rgba(160,110,60,.55) !important;
+}
+body[data-skin="apple"] #secHome .v-pl:nth-child(1){background:#EAF7EE !important;border-color:#D2ECD9 !important}
+body[data-skin="apple"] #secHome .v-pl:nth-child(2){background:#FFF6E0 !important;border-color:#F8E5B8 !important}
+body[data-skin="apple"] #secHome .v-pl:nth-child(3){background:#FFECEE !important;border-color:#FBD5DA !important}
+body[data-skin="apple"] #secHome .v-pl:nth-child(4){background:#E8F3FF !important;border-color:#CEE3FB !important}
+body[data-skin="apple"] #secHome .v-pl:nth-child(5){background:#F1EDFF !important;border-color:#DCD3FA !important}
+body[data-skin="apple"] #secHome .v-pkg-cols::-webkit-scrollbar-thumb,
+body[data-skin="apple"] #secHome .v-ins-list::-webkit-scrollbar-thumb{background:#EBCBA8 !important}
+body[data-skin="apple"] #secHome .v-pkg-cols::-webkit-scrollbar-track,
+body[data-skin="apple"] #secHome .v-ins-list::-webkit-scrollbar-track{background:#FFF3E4 !important}
+
+/* ---------- 按钮：主按钮橙红渐变胶囊，次要白底暖边 ---------- */
+body[data-skin="apple"] .btn{
+  background:#FFFFFF !important;border:1px solid #F1E1CC !important;color:#4E5968 !important;
+  border-radius:12px !important;box-shadow:0 1px 2px rgba(170,120,60,.06) !important;
+}
+body[data-skin="apple"] .btn:hover{background:#FFF8EF !important;border-color:#FFCFB3 !important;color:#CC4217 !important}
+body[data-skin="apple"] .btn-blue{
+  background:linear-gradient(135deg,#FF8659 0%,#F5542E 100%) !important;
+  border:1px solid #F5542E !important;color:#FFFFFF !important;font-weight:700 !important;
+  box-shadow:0 10px 20px -12px rgba(220,80,35,.75) !important;
+}
+body[data-skin="apple"] .btn-blue:hover{
+  background:linear-gradient(135deg,#FF7A4A 0%,#EA4820 100%) !important;border-color:#EA4820 !important;
+  color:#FFFFFF !important;box-shadow:0 12px 22px -12px rgba(220,80,35,.8) !important;
+}
+body[data-skin="apple"] .btn-blue:active{background:linear-gradient(135deg,#F5703E,#E2431C) !important}
+body[data-skin="apple"] .btn-ghost{
+  background:#FFFFFF !important;border:1px solid #F4DEC8 !important;color:#CC4217 !important;
+}
+body[data-skin="apple"] .btn-ghost:hover{background:#FFF3E8 !important;border-color:#FFC4A4 !important;color:#B33710 !important}
+body[data-skin="apple"] .btn-red{
+  background:#FFE9EC !important;border:1px solid #F9CDD3 !important;color:#BE2F3F !important;box-shadow:none !important;
+}
+body[data-skin="apple"] .btn-red:hover{background:#FFDDE2 !important;color:#A92736 !important}
+body[data-skin="apple"] .btn-borrow,
+body[data-skin="apple"] .btn-mkimg{
+  background:#FFFFFF !important;border:1px solid #F6CFD4 !important;color:#BE2F3F !important;
+}
+body[data-skin="apple"] .btn-borrow:hover,
+body[data-skin="apple"] .btn-mkimg:hover{background:#FFEDEF !important;color:#A92736 !important}
+
+/* ---------- 表单与胶囊 ---------- */
+body[data-skin="apple"] input,
+body[data-skin="apple"] select,
+body[data-skin="apple"] textarea{
+  background:#FFFDF9 !important;border:1px solid #F0DFC9 !important;color:#2B3445 !important;
+  border-radius:12px !important;
+}
+body[data-skin="apple"] input::placeholder,
+body[data-skin="apple"] textarea::placeholder{color:#A7AFBC !important}
+body[data-skin="apple"] input:focus,
+body[data-skin="apple"] select:focus,
+body[data-skin="apple"] textarea:focus{
+  border-color:#FFA57C !important;box-shadow:0 0 0 3.5px rgba(255,107,61,.16) !important;outline:0 !important;
+}
+body[data-skin="apple"] .chip{background:#FFF6EA !important;border-color:#F4E4CF !important;color:#7A8494 !important}
+body[data-skin="apple"] .chip.c-like{background:#E8F3FF !important;color:#2563B8 !important}
+body[data-skin="apple"] .chip.c-cmt{background:#FFE9EC !important;color:#BE2F3F !important}
+body[data-skin="apple"] .chip.c-col{background:#FFF4D8 !important;color:#9A6A12 !important}
+body[data-skin="apple"] .tagpick{background:#FFFFFF !important;border-color:#F1E1CC !important;color:#6C7788 !important}
+body[data-skin="apple"] .tagpick:hover{border-color:#FFB68F !important;color:#CC4217 !important}
+body[data-skin="apple"] .tagpick.on,
+body[data-skin="apple"] .sortbar .tagpick.on,
+body[data-skin="apple"] .gzh-acctbar .tagpick.on{
+  background:linear-gradient(135deg,#FF8A5C 0%,#F5542E 100%) !important;
+  border-color:#F5542E !important;color:#FFFFFF !important;font-weight:700 !important;
+}
+
+/* ---------- 分段标签（选题 / 内容制作 / 看板视图） ---------- */
+body[data-skin="apple"] .split>.tabs,
+body[data-skin="apple"] .tabs{
+  background:#FFF1E2 !important;border:1px solid #F7E6D1 !important;border-radius:14px !important;
+}
+body[data-skin="apple"] .split>.tabs .tab,
+body[data-skin="apple"] .tabs .tab{color:#7A8494 !important}
+body[data-skin="apple"] .split>.tabs .tab:hover,
+body[data-skin="apple"] .tabs .tab:hover{color:#CC4217 !important}
+body[data-skin="apple"] .split>.tabs .tab.active,
+body[data-skin="apple"] .tabs .tab.active{
+  background:linear-gradient(135deg,#FF8A5C 0%,#F8552E 100%) !important;
+  color:#FFFFFF !important;font-weight:700 !important;
+  box-shadow:0 6px 14px -8px rgba(210,80,35,.6) !important;
+}
+body[data-skin="apple"] .split>.tabs .tab.active span{color:#FFFFFF !important}
+
+/* ---------- 表格：淡蓝表头 + 宽松行 ---------- */
+body[data-skin="apple"] th,
+body[data-skin="apple"] #dashApp th{
+  background:#F7F9FD !important;color:#7E8AA0 !important;border-bottom:1px solid #EAF0F8 !important;
+}
+body[data-skin="apple"] td,
+body[data-skin="apple"] #dashApp td{color:#4E5968 !important;border-bottom:1px solid #F6ECDE !important}
+body[data-skin="apple"] tbody tr:hover td,
+body[data-skin="apple"] #dashApp tbody tr:hover td{background:#FFFAF2 !important}
+body[data-skin="apple"] tbody td:first-child{color:#2B3445 !important}
+
+/* ---------- 搜索 / 状态 / 浮层 ---------- */
+body[data-skin="apple"] .topbar-tools .search{background:#FFFFFF !important;border-color:#F4E4CF !important}
+body[data-skin="apple"] .topbar-tools .search:focus-within{
+  border-color:#FFA57C !important;box-shadow:0 0 0 3px rgba(255,107,61,.14) !important;
+}
+body[data-skin="apple"] .search input{color:#2B3445 !important}
+body[data-skin="apple"] .search svg{color:#B3BAC6 !important}
+body[data-skin="apple"] .sync-badge{background:#FFFFFF !important;border-color:#F4E4CF !important;color:#7A8494 !important}
+body[data-skin="apple"] #searchPanel{background:#FFFFFF !important;border-color:#F3E3CE !important;border-radius:18px !important}
+body[data-skin="apple"] #searchPanel .sp-row:hover{background:#FFF8EF !important}
+body[data-skin="apple"] #searchPanel .sp-head,
+body[data-skin="apple"] #searchPanel .sp-row{border-color:#F7ECDD !important}
+body[data-skin="apple"] #toTop{background:#FFFFFF !important;border-color:#F4E4CF !important;color:#4E5968 !important}
+body[data-skin="apple"] #toTop:hover{color:#CC4217 !important;border-color:#FFC4A4 !important}
+body[data-skin="apple"] .bm-box{background:#FFFFFF !important;border-radius:18px !important}
+body[data-skin="apple"] .dialog{background:#FFFFFF !important;border-radius:18px !important}
+body[data-skin="apple"] .gzh-acctbar{background:linear-gradient(to bottom,rgba(255,248,239,.96) 70%,rgba(255,248,239,0)) !important}
+
+/* ---------- 数据看板：粉彩 KPI 瓦片 + 暖白面板 ---------- */
+body[data-skin="apple"] #dashApp{
+  --blue:#CC4217; --blue-2:#E0714D; --blue-3:#F0A98E;
+  --red:#C7323F; --red-2:#A72733;
+  --ink:#2B3445; --ink-2:#4E5968; --ink-3:#8A94A3;
+  --line:#F2E5D3; --bg:#FFF7EC; --card:#FFFFFF; --soft2:#FFF2E3; --radius:14px;
+  color:#2B3445 !important;
+}
+body[data-skin="apple"] #dashApp .kpi,
+body[data-skin="apple"] #dashApp .panel,
+body[data-skin="apple"] #dashApp .stat-card,
+body[data-skin="apple"] #dashApp .goal,
+body[data-skin="apple"] #dashApp .hit-sum{
+  border-radius:18px !important;border:1px solid #F5E7D4 !important;background:#FFFFFF !important;
+  box-shadow:0 2px 4px rgba(170,120,60,.05), 0 14px 30px -24px rgba(160,110,60,.5) !important;
+}
+body[data-skin="apple"] #dashApp .kpi:nth-child(6n+1){background:#FFE9EA !important;border-color:#FBD3D6 !important}
+body[data-skin="apple"] #dashApp .kpi:nth-child(6n+2){background:#E6F2FF !important;border-color:#CCE2FB !important}
+body[data-skin="apple"] #dashApp .kpi:nth-child(6n+3){background:#FFF4D8 !important;border-color:#F6E2AE !important}
+body[data-skin="apple"] #dashApp .kpi:nth-child(6n+4){background:#E7F7EC !important;border-color:#CDEBD6 !important}
+body[data-skin="apple"] #dashApp .kpi:nth-child(6n+5){background:#F2EEFF !important;border-color:#DCD3FA !important}
+body[data-skin="apple"] #dashApp .kpi:nth-child(6n+6){background:#FFEEDF !important;border-color:#FBD8BE !important}
+body[data-skin="apple"] #dashApp .kpi .t{color:#6E7A8C !important}
+body[data-skin="apple"] #dashApp .kpi .v{color:#2B3445 !important}
+body[data-skin="apple"] #dashApp .dz-side .nav{
+  background:#FFF1E2 !important;border:1px solid #F7E6D1 !important;border-radius:14px !important;
+}
+body[data-skin="apple"] #dashApp .dz-side .nav button{color:#7A8494 !important;border-radius:10px !important}
+body[data-skin="apple"] #dashApp .dz-side .nav button:hover{background:#FFFFFF !important;color:#CC4217 !important}
+body[data-skin="apple"] #dashApp .dz-side .nav button.on{
+  background:linear-gradient(135deg,#FF8A5C 0%,#F8552E 100%) !important;
+  border-color:#F5542E !important;color:#FFFFFF !important;font-weight:700 !important;
+  box-shadow:0 6px 14px -8px rgba(210,80,35,.6) !important;
+}
+body[data-skin="apple"] #dashApp .dz-side .nav button.on .ico{opacity:1;color:#FFFFFF !important}
+body[data-skin="apple"] #dashApp .quick button,
+body[data-skin="apple"] #dashApp .panel-h .sw button{
+  background:#FFFFFF !important;border-color:#F1E1CC !important;color:#6C7788 !important;border-radius:9px !important;
+}
+body[data-skin="apple"] #dashApp .quick button:hover,
+body[data-skin="apple"] #dashApp .panel-h .sw button:hover{border-color:#FFB68F !important;color:#CC4217 !important}
+body[data-skin="apple"] #dashApp .quick button.on,
+body[data-skin="apple"] #dashApp .panel-h .sw button.on{
+  background:#FFE8D6 !important;border-color:#FFB68F !important;color:#CC4217 !important;font-weight:700 !important;
+}
+body[data-skin="apple"] #dashApp .dt select,
+body[data-skin="apple"] #dashApp .range-custom input[type=date],
+body[data-skin="apple"] #dashApp .fold-f{
+  background-color:#FFFFFF !important;border-color:#F1E1CC !important;color:#4E5968 !important;border-radius:10px !important;
+}
+body[data-skin="apple"] #dashApp .goal-bar i{background:#FF7A4D !important}
+body[data-skin="apple"] #dashApp .cad-ok-bar{border-left-color:#FF8A5C !important}
+body[data-skin="apple"] #dashApp .pd-bar{background:#F8EEDF !important}
+
+/* ---------- 热榜 / AI 设置 ---------- */
+body[data-skin="apple"] #secHot .hot-bd{background:#FFFFFF !important;border-color:#F5E7D4 !important;border-radius:16px !important}
+body[data-skin="apple"] #secHot .hot-bd-hd{border-bottom-color:#F7ECDD !important}
+body[data-skin="apple"] #secHot .hot-it:hover{background:#FFFAF3 !important}
+body[data-skin="apple"] #secHot .hot-q{background:#FFFDF9 !important;border-color:#F0DFC9 !important;border-radius:12px !important}
+body[data-skin="apple"] #secHot .hot-q:focus{
+  border-color:#FFA57C !important;box-shadow:0 0 0 3px rgba(255,107,61,.14) !important;
+}
+body[data-skin="apple"] #secAi .ai-cap.on{background:#DFF5E4 !important;color:#1E7A45 !important}
+body[data-skin="apple"] #secAi .ai-cap.off{background:#FFF0E2 !important;color:#B4521E !important}
+
+/* 手账风暖色小装饰（图标 + 柔和贴纸） */
+body:not([data-skin="apple"]) .sweet-ic{display:none !important}
+body[data-skin="apple"] .sweet-ic{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;flex:0 0 24px;border-radius:9px;margin-right:7px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.55), 0 2px 6px -3px rgba(160,110,60,.4);
+}
+body[data-skin="apple"] .sweet-ic svg{width:14px;height:14px;display:block}
+body[data-skin="apple"] .sweet-ic--peach{background:#FFE7D3;color:#D2642B}
+body[data-skin="apple"] .sweet-ic--pink{background:#FFE2E6;color:#D4495C}
+body[data-skin="apple"] .sweet-ic--lilac{background:#ECE7FF;color:#7159D8}
+body[data-skin="apple"] .sweet-ic--sky{background:#E1EFFF;color:#2E7CD6}
+body[data-skin="apple"] .sweet-ic--mint{background:#DFF5E4;color:#1E8A50}
+body[data-skin="apple"] .sweet-ic--butter{background:#FFF1C9;color:#B47B12}
+body[data-skin="apple"] .sweet-ic--title{width:28px;height:28px;flex:0 0 28px;border-radius:10px;margin-right:-4px}
+body[data-skin="apple"] .sweet-ic--title svg{width:16px;height:16px}
+body[data-skin="apple"] #secPublish .ph .sweet-ic{width:23px;height:23px;flex:0 0 23px;border-radius:8px;margin-right:0}
+body[data-skin="apple"] #secPublish .ph .sweet-ic svg{width:13px;height:13px}
+body[data-skin="apple"] #secCreate h2 .sweet-ic{width:22px;height:22px;flex:0 0 22px;border-radius:8px;margin-right:6px;vertical-align:-5px}
+body[data-skin="apple"] #secCreate h2 .sweet-ic svg{width:13px;height:13px}
+body[data-skin="apple"] #secHome .v-tt{display:inline-flex;align-items:center}
+body[data-skin="apple"] #secHome .v-tt .sweet-ic{width:22px;height:22px;flex:0 0 22px;border-radius:8px;margin-right:6px}
+body[data-skin="apple"] #secHome .v-tt .sweet-ic svg{width:13px;height:13px}
+body[data-skin="apple"] #dashApp .panel-h h2{display:inline-flex;align-items:center;gap:7px}
+body[data-skin="apple"] #dashApp .panel-h h2 .sweet-ic{width:22px;height:22px;flex:0 0 22px;border-radius:8px;margin-right:0}
+body[data-skin="apple"] #dashApp .panel-h h2 .sweet-ic svg{width:13px;height:13px}
+body[data-skin="apple"] #dashApp .kpi{position:relative}
+body[data-skin="apple"] #dashApp .kpi .sweet-ic{
+  position:absolute;top:11px;right:11px;margin:0;width:26px;height:26px;flex:0 0 26px;border-radius:9px;
+  background:rgba(255,255,255,.74) !important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.9), 0 2px 6px -3px rgba(160,110,60,.3);
+}
+body[data-skin="apple"] #dashApp .kpi .sweet-ic svg{width:15px;height:15px}
+/* 首页粉丝总览卡右上角一枚小星星贴纸 */
+body[data-skin="apple"] #secHome .v-fans{position:relative;overflow:hidden}
+body[data-skin="apple"] #secHome .v-fans::after{
+  content:"";position:absolute;top:15px;right:17px;width:30px;height:30px;pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3l3.2 8.8L28 15l-8.8 3.2L16 27l-3.2-8.8L4 15l8.8-3.2z' fill='%23FFD15C' stroke='%23F0A93B' stroke-width='1.6' stroke-linejoin='round'/%3E%3Ccircle cx='26' cy='6' r='2' fill='%23FFB39B'/%3E%3C/svg%3E") center/contain no-repeat;
+  opacity:.92;transform:rotate(8deg);
+}
+/* 侧栏里的云朵与星星（半透明白，只做点缀） */
+body[data-skin="apple"] .topbar .side{position:relative}
+body[data-skin="apple"] .topbar .side > *{position:relative;z-index:1}
+body[data-skin="apple"] .topbar .side::before{
+  content:"";position:absolute;z-index:0;pointer-events:none;opacity:.5;
+  top:84px;right:6px;width:74px;height:48px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 74 48'%3E%3Cg fill='%23ffffff' fill-opacity='.9'%3E%3Ccircle cx='24' cy='30' r='13'/%3E%3Ccircle cx='42' cy='22' r='16'/%3E%3Ccircle cx='57' cy='32' r='11'/%3E%3Crect x='18' y='30' width='44' height='13' rx='6.5'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;
+}
+body[data-skin="apple"] .topbar .side::after{
+  content:"";position:absolute;z-index:0;pointer-events:none;opacity:.55;
+  left:16px;bottom:58px;width:52px;height:52px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 52 52'%3E%3Cpath d='M18 8l2.6 7.4L28 18l-7.4 2.6L18 28l-2.6-7.4L8 18l7.4-2.6z' fill='%23ffffff' fill-opacity='.95'/%3E%3Cpath d='M38 28l1.7 4.8L44.5 34l-4.8 1.7L38 40.5l-1.7-4.8L31.5 34l4.8-1.2z' fill='%23ffffff' fill-opacity='.7'/%3E%3Ccircle cx='36' cy='12' r='2.4' fill='%23FFE3A6'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+@media (max-width:900px){
+  body[data-skin="apple"] .topbar .side::before,
+  body[data-skin="apple"] .topbar .side::after{display:none}
+}
+/* 小字说明提一点对比度，暖底上也读得清 */
+body[data-skin="apple"] #secHome .v-sub,
+body[data-skin="apple"] #secHome .v-axis,
+body[data-skin="apple"] #secHome .v-pl-cap,
+body[data-skin="apple"] #secHome .v-pl-axis,
+body[data-skin="apple"] #secHome .v-pname em{color:#8A94A3 !important}
+body[data-skin="apple"] #kbdHint{color:#7C8696 !important}
+/* 侧栏白字加一点投影，天蓝渐变下半段也清晰 */
+body[data-skin="apple"] .topbar .side .nv-t{text-shadow:0 1px 2px rgba(22,74,134,.36)}
+body[data-skin="apple"] .topbar .side .sb-name{text-shadow:0 1px 2px rgba(22,74,134,.36)}
+body[data-skin="apple"] .topbar .side .nav-item{font-weight:600 !important}
+body[data-skin="apple"] .topbar .side .nav-item.active{font-weight:700 !important}
+/* 820 左右宽度（621–900）原先落在响应式断档里：.v-plats 仍是 flex:1 1 0 且所在容器
+   高度为 auto，被压成 0 高，平台卡只剩 26px 并互相叠字。这里让平台卡按内容撑开。 */
+@media (max-width:1240px){
+  body.nav-home #secHome .v-plats{
+    flex:none !important;height:auto !important;min-height:0 !important;
+    grid-auto-rows:auto !important;row-gap:12px !important;
+  }
+  body.nav-home #secHome .v-plats > .v-pl{min-height:132px;height:auto !important}
+}
+@media (max-width:620px){
+  body.nav-home #secHome .v-plats > .v-pl{min-height:120px}
+}
 </style>
 <script id="ui-shell">
 (function(){
@@ -10016,6 +10596,147 @@ body[data-skin="night"] #secHot .hot-bd{background:#1A1E25 !important;border-col
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
   window.addEventListener('load', function(){ build(); });
+})();
+</script>
+<script id="ui-sweet">
+/* 2026-12-25 手账风小图标装饰：给页面标题、首页卡片、看板 KPI/面板加柔和图标与贴纸。
+   只对默认皮肤 apple 生效（其余皮肤 .sweet-ic 直接隐藏）；纯装饰，不绑定任何事件。 */
+(function(){
+  var STROKE = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+  function svg(inner){ return '<svg viewBox="0 0 24 24" ' + STROKE + ' aria-hidden="true" focusable="false">' + inner + '</svg>'; }
+  var I = {
+    sun:     svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+    pencil:  svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
+    sparkle: svg('<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4Z"/><path d="M19 16l.6 1.8 1.9.7-1.9.7L19 21l-.6-1.8-1.9-.7 1.9-.7Z"/>'),
+    heart:   svg('<path d="M12 20s-7-4.4-7-9.4A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7 2.6C19 15.6 12 20 12 20Z"/>'),
+    chart:   svg('<path d="M3 20h18"/><path d="M7 20v-6M12 20V8M17 20v-9"/>'),
+    users:   svg('<path d="M16 20v-1.6a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4V20"/><circle cx="10" cy="7" r="3.2"/><path d="M20.5 20v-1.6a4 4 0 0 0-3-3.8"/><path d="M15.5 3.8a3.2 3.2 0 0 1 0 6.2"/>'),
+    trend:   svg('<path d="M3 17l6-6 4 4 7-8"/><path d="M14 7h6v6"/>'),
+    doc:     svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>'),
+    eye:     svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'),
+    chat:    svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.6-4.7A8 8 0 1 1 21 12Z"/>'),
+    plane:   svg('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>'),
+    flame:   svg('<path d="M12 3c1 3 5 4.5 5 9a5 5 0 0 1-10 0c0-2 1-3 1.5-4.5C9.5 9 12 7 12 3Z"/>'),
+    gear:    svg('<circle cx="12" cy="12" r="3"/><path d="M12 2.6v2.1M12 19.3v2.1M5 6.2l1.5 1.5M17.5 16.3l1.5 1.5M2.6 12h2.1M19.3 12h2.1M5 17.8l1.5-1.5M17.5 7.7l1.5-1.5"/>')
+  };
+  var TITLE_MAP = {
+    home: ['sun','butter'], topics: ['sparkle','pink'], create: ['pencil','peach'],
+    publish: ['plane','sky'], dash: ['chart','mint'], intel: ['flame','peach'],
+    hot: ['flame','pink'], ai: ['gear','lilac']
+  };
+  var TONE = { sun:'butter', heart:'pink', users:'pink', sparkle:'lilac', eye:'butter',
+               trend:'mint', doc:'sky', chat:'peach', pencil:'peach', chart:'mint',
+               flame:'peach', gear:'lilac', plane:'sky' };
+  function chip(icon, tone, extra){
+    var e = document.createElement('i');
+    e.className = 'sweet-ic sweet-ic--' + (tone || 'peach') + (extra ? ' ' + extra : '');
+    e.setAttribute('aria-hidden', 'true');
+    e.innerHTML = I[icon] || I.sparkle;
+    return e;
+  }
+  function pickByText(t){
+    t = String(t || '');
+    if (t.indexOf('粉丝') >= 0) return 'users';
+    if (t.indexOf('净增') >= 0) return 'trend';
+    if (t.indexOf('私域') >= 0) return 'chat';
+    if (t.indexOf('发布') >= 0) return 'doc';
+    if (t.indexOf('曝光') >= 0) return 'eye';
+    if (t.indexOf('互动') >= 0) return 'heart';
+    if (t.indexOf('占比') >= 0) return 'chart';
+    if (t.indexOf('账号') >= 0) return 'users';
+    if (t.indexOf('内容') >= 0) return 'pencil';
+    if (t.indexOf('任务') >= 0 || t.indexOf('日志') >= 0) return 'doc';
+    if (t.indexOf('历史') >= 0) return 'doc';
+    return 'sparkle';
+  }
+  function decorateTitle(name){
+    var head = document.querySelector('.tb-head');
+    var h1 = head && head.querySelector('h1');
+    if (!h1 || !(h1.textContent || '').trim()) return;
+    var m = TITLE_MAP[name] || ['sparkle','lilac'];
+    var cur = head.querySelector('.sweet-ic--title');
+    if (!cur) {
+      cur = chip(m[0], m[1], 'sweet-ic--title');
+      head.insertBefore(cur, h1);
+    } else if (cur.getAttribute('data-sw-ic') !== m[0]) {
+      cur.className = 'sweet-ic sweet-ic--' + m[1] + ' sweet-ic--title';
+      cur.innerHTML = I[m[0]] || I.sparkle;
+    }
+    cur.setAttribute('data-sw-ic', m[0]);
+  }
+  function decorateHome(){
+    var map = [['今日发布包','pencil','peach'],['数据洞察','sparkle','lilac'],['粉丝总览','heart','pink']];
+    document.querySelectorAll('#secHome .v-tt').forEach(function(el){
+      if (el.querySelector('.sweet-ic')) return;   /* 以实际存在的图标为准：文案被重写冲掉后会补回 */
+      var txt = (el.textContent || '').trim();
+      for (var k = 0; k < map.length; k++) {
+        if (txt.indexOf(map[k][0]) === 0) {
+          el.insertBefore(chip(map[k][1], map[k][2]), el.firstChild);
+          break;
+        }
+      }
+    });
+  }
+  function decorateDash(){
+    document.querySelectorAll('#dashApp .kpi').forEach(function(el){
+      if (el.querySelector('.sweet-ic')) return;
+      var t = el.querySelector('.t');
+      var ic = pickByText(t ? t.textContent : '');
+      el.appendChild(chip(ic, TONE[ic] || 'peach'));
+    });
+    document.querySelectorAll('#dashApp .panel-h h2').forEach(function(el){
+      if (el.querySelector('.sweet-ic')) return;
+      var ic = pickByText(el.textContent);
+      el.insertBefore(chip(ic, TONE[ic] || 'peach'), el.firstChild);
+    });
+  }
+  function decorateMisc(){
+    document.querySelectorAll('#secPublish .ph, #secCreate h2').forEach(function(el){
+      if (el.querySelector('.sweet-ic')) return;
+      var ic = pickByText(el.textContent);
+      el.insertBefore(chip(ic, TONE[ic] || 'peach'), el.firstChild);
+    });
+  }
+  var timer = null;
+  function decorateAll(){
+    try {
+      if (document.body.getAttribute('data-skin') !== 'apple') return;
+      decorateHome();
+      decorateDash();
+      decorateMisc();
+      var cur = document.querySelector('.nav-item.active');
+      decorateTitle(cur ? cur.getAttribute('data-t') : 'home');
+    } catch (e) {}
+  }
+  function schedule(){ if (timer) clearTimeout(timer); timer = setTimeout(decorateAll, 260); }
+  function boot(){
+    var origTitle = window.__setTbTitle;
+    if (typeof origTitle === 'function' && !origTitle.__swWrap) {
+      var wrapped = function(name){ origTitle(name); try { decorateTitle(name); } catch (e) {} };
+      wrapped.__swWrap = true;
+      window.__setTbTitle = wrapped;
+    }
+    var origSkin = window.applySkin;
+    if (typeof origSkin === 'function' && !origSkin.__swWrap) {
+      var wrapSkin = function(id){ origSkin(id); setTimeout(decorateAll, 60); };
+      wrapSkin.__swWrap = true;
+      window.applySkin = wrapSkin;
+    }
+    decorateAll();
+    document.addEventListener('click', function(e){
+      var t = e.target && e.target.closest ? e.target.closest('.nav-item[data-t], .tab[data-ctab], [data-topictab], .dz-side .nav button') : null;
+      if (t) setTimeout(decorateAll, 340);
+    }, true);
+    ['secHome','secDash'].forEach(function(id){
+      var host = document.getElementById(id);
+      if (host && window.MutationObserver) {
+        new MutationObserver(schedule).observe(host, { childList: true, subtree: true });
+      }
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  window.addEventListener('load', function(){ setTimeout(decorateAll, 600); });
 })();
 </script>
 </body>
